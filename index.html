@@ -296,6 +296,9 @@ const FONTS = {
   'Pixel (retro)':"'Press Start 2P',monospace",
   'System':"system-ui,-apple-system,'Segoe UI',sans-serif",
 };
+// Online shared library (Supabase). These two values are safe to be public.
+const SUPABASE_URL = 'https://rhhtkhnpegtdkwtcvpav.supabase.co';
+const SUPABASE_KEY = 'sb_publishable_fxm3937s5fwFVtPXXWjlcA_lp2F1-Jd';
 const LOADING = ['untangling headphones…','asking the speakers nicely…','tuning the bass…','warming up the waveform…','counting the beats…','dusting off the vinyl…'];
 const SWATCHES = ['#ff4fd8','#7cf3ff','#ffd166','#ff5a5f','#8b5cf6','#3b82f6','#f97316','#ffffff'];
 /* ============================================================ */
@@ -318,7 +321,7 @@ const I={
  shuf:'M10.6 9.2 5.4 4 4 5.4l5.2 5.2 1.4-1.4zM14.5 4l2 2L4 18.6 5.4 20 18 7.5l2 2V4h-5.5zm.3 9.4-1.4 1.4 3.1 3.1-2 2.1H20v-5.5l-2 2-3.2-3.1z',
  rep:'M7 7h10v3l4-4-4-4v3H5v6h2V7zm10 10H7v-3l-4 4 4 4v-3h12v-6h-2v4z', vol:'M3 9v6h4l5 5V4L7 9H3zm13.5 3A4.5 4.5 0 0 0 14 8v8a4.5 4.5 0 0 0 2.5-4zM14 3.2v2.1a7 7 0 0 1 0 13.4v2.1a9 9 0 0 0 0-17.6z',
  mute:'M16.5 12A4.5 4.5 0 0 0 14 8v2.2l2.5 2.5V12zM19 12c0 .9-.2 1.8-.5 2.6l1.5 1.5A9 9 0 0 0 14 3.2v2.1c2.9.9 5 3.5 5 6.7zM4.3 3 3 4.3 7.7 9H3v6h4l5 5v-6.7l4.3 4.3c-.7.5-1.4.9-2.3 1.2v2.1a9 9 0 0 0 3.7-1.8l2 2 1.3-1.3-9-9L4.3 3zM12 4 9.9 6.1 12 8.2V4z',
- more:'M12 8a2 2 0 1 0 0-4 2 2 0 0 0 0 4zm0 2a2 2 0 1 0 0 4 2 2 0 0 0 0-4zm0 6a2 2 0 1 0 0 4 2 2 0 0 0 0-4z', crown:'M3 18h18v2H3zm0-2L5 6l5 4 2-6 2 6 5-4 2 10z', queue:'M3 6h12v2H3zm0 4h12v2H3zm0 4h8v2H3zm14 0v-4h2v4h4v2h-4v4h-2v-4h-4v-2z',
+ more:'M12 8a2 2 0 1 0 0-4 2 2 0 0 0 0 4zm0 2a2 2 0 1 0 0 4 2 2 0 0 0 0-4zm0 6a2 2 0 1 0 0 4 2 2 0 0 0 0-4z', crown:'M3 18h18v2H3zm0-2L5 6l5 4 2-6 2 6 5-4 2 10z', share:'M16 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zm-8 0a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zm0 2c-2.7 0-8 1.3-8 4v3h16v-3c0-2.7-5.3-4-8-4zm8 0c-.3 0-.7 0-1.1.1 1.3.9 2.1 2.2 2.1 3.9v3h7v-3c0-2.7-5.3-4-8-4z', queue:'M3 6h12v2H3zm0 4h12v2H3zm0 4h8v2H3zm14 0v-4h2v4h4v2h-4v4h-2v-4h-4v-2z',
 };
 const ic=(n)=>`<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${I[n]}"/></svg>`;
 
@@ -418,12 +421,13 @@ function ensureAudio(){
 }
 function applyEQ(){if(!A.eq)return;const s=S.settings;A.eq[0].gain.value=s.bass;A.eq[1].gain.value=s.mid;A.eq[2].gain.value=s.treble}
 const P={queue:[],idx:-1,hist:[]};
-const T=id=>S.tracks.find(t=>t.id==id);
+const REMOTE=new Map(); // shared songs from friends, keyed by id
+const T=id=>S.tracks.find(t=>t.id==id)||REMOTE.get(id);
 const cur=()=>T(P.queue[P.idx]);
 async function load(id,autoplay,pos=0){
  const t=T(id);if(!t)return;ensureAudioEl();
  if(A.url)URL.revokeObjectURL(A.url);
- const b=await getBlob('a:'+id);if(!b){toast('That song file is missing.');return}
+ let b;if(t.remote){toast('Loading shared song…');b=await remoteBlob(t).catch(()=>null);if(!b){toast("Couldn't load that shared song.");return}}else b=await getBlob('a:'+id);if(!b){toast('That song file is missing.');return}
  A.url=URL.createObjectURL(b);A.el.src=A.url;A.id=id;A.el.playbackRate=S.settings.speed||1;
  if(pos)A.el.addEventListener('loadedmetadata',()=>{A.el.currentTime=pos},{once:true});
  curArtURL=t.cover?await blobURL(t.cover):null;
@@ -542,7 +546,7 @@ async function enter(){$('#auth').classList.add('hidden');$('#app').classList.re
 async function logout(){await saveNow();if(A.el){A.el.pause();A.el.removeAttribute('src')}for(const u of urls.values())URL.revokeObjectURL(u);urls.clear();U=K=RAW=S=null;P.queue=[];P.idx=-1;curArtURL=null;$('#app').classList.add('hidden');$('#auth').classList.remove('hidden');$('#tweaks').textContent='';document.documentElement.removeAttribute('style');$('#bg').style.cssText='';$('#dim').style.background='';document.documentElement.className='';setMode('in');showWho()}
 
 /* ---------- views ---------- */
-const NAVS=[['home','Home','home'],['songs','Songs','songs'],['liked','Liked','heart'],['np','Now playing','np'],['look','Customize','brush'],['account','Account','user']];
+const NAVS=[['home','Home','home'],['songs','Songs','songs'],['liked','Liked','heart'],['np','Now playing','np'],['shared','Shared','share'],['look','Customize','brush'],['account','Account','user']];
 NAVS.push(['admin','Admin','crown']);
 function drawNavs(){$('#navs').innerHTML=NAVS.filter(n=>n[0]!='admin'||isAdmin()).map(([k,l,i])=>`<button class="nav" data-go="${k}">${ic(i)}<span>${l}</span></button>`).join('')}
 $('#newPl').innerHTML=ic('plus');$('#bShuf').innerHTML=ic('shuf');$('#bPrev').innerHTML=ic('prev');$('#bNext').innerHTML=ic('next');$('#bRep').innerHTML=ic('rep');$('#bQueue').innerHTML=ic('queue');$('#bMute').innerHTML=ic('vol');
@@ -550,7 +554,7 @@ let view={name:'home'};
 function go(v){const [n,a]=v.split('~');view={name:(NAVS.some(x=>x[0]==n)&&(n!='admin'||isAdmin()))||n=='pl'?n:'home',arg:a};history.replaceState(null,'',view.name=='home'?' ':'#'+n);render();$('#main').scrollTop=0}
 document.addEventListener('click',e=>{const g=e.target.closest('[data-go]');if(g){go(g.dataset.go)}});
 function renderAll(){renderSide();render();renderCur();setBtns()}
-function renderSide(){drawNavs();$$('.nav').forEach(b=>b.classList.toggle('on',b.dataset.go==view.name));$('#pls').innerHTML=S.playlists.map(p=>`<button class="pl-link${view.name=='pl'&&view.arg==p.id?' on':''}" data-go="pl~${p.id}">${artHTML(p.name,p.cover)}<span>${esc(p.name)}</span></button>`).join('')||'<p class="note" style="padding:0 12px">No playlists yet</p>';$('#sig').innerHTML=isAdmin()?`<span style="color:var(--acc);font-weight:700">${ic('crown').replace('<svg','<svg style="width:18px;height:18px;fill:currentColor;vertical-align:-3px;margin-right:6px"')}${esc(SYS.title||'Super duper admin')}</span>`:'';hydrateArt($('#pls'))}
+function renderSide(){drawNavs();$$('.nav').forEach(b=>b.classList.toggle('on',b.dataset.go==view.name));$('#pls').innerHTML=S.playlists.map(p=>`<button class="pl-link${view.name=='pl'&&view.arg==p.id?' on':''}" data-go="pl~${p.id}">${artHTML(p.name,p.cover)}<span>${esc(p.name)}</span></button>`).join('')||'<p class="note" style="padding:0 12px">No playlists yet</p>';$('#sig').innerHTML=isAdmin()?`<span style="color:var(--acc);font-weight:700">${ic('crown').replace('<svg','<svg style="width:18px;height:18px;fill:currentColor;vertical-align:-3px;margin-right:6px"')}${esc(SYS.title||'Admin')}</span>`:'';hydrateArt($('#pls'))}
 function artHTML(name,cover){return`<div class="art" style="--g:${genGrad(name)}" ${cover?`data-img="${esc(cover)}"`:''}>${cover?'':esc((name||'♪')[0].toUpperCase())}</div>`}
 async function hydrateArt(root){for(const el of root.querySelectorAll('[data-img]')){const u=await blobURL(el.dataset.img);if(u){el.innerHTML=`<img alt="" src="${u}">`;el.removeAttribute('data-img')}}}
 function songRows(list,ctx){if(!list.length)return'';return`<div class="list">${list.map((t,i)=>`<div class="row" data-id="${t.id}" data-i="${i}"><span class="n">${i+1}</span>${artHTML(t.title,t.cover)}<div style="display:grid;overflow:hidden"><span class="t">${esc(t.title)}</span><span class="a">${esc(t.artist)}</span></div><span class="al">${esc(t.album)}</span><button class="ib${t.liked?' on':''}" data-like="${t.id}" aria-label="${t.liked?'Unlike':'Like'}">${ic(t.liked?'heart':'heartO')}</button><span class="d">${fmt(t.dur)}</span><button class="ib" data-more="${t.id}" aria-label="More options">${ic('more')}</button></div>`).join('')}</div>`}
@@ -582,6 +586,7 @@ function render(){const m=$('#main'),s=S;renderSide();const v=view.name;
  else if(v=='look')renderLook(m);
  else if(v=='account')renderAccount(m);
  else if(v=='admin')renderAdmin(m);
+ else if(v=='shared')renderShared(m);
  hydrateArt(m);markRows();}
 let upCtx=null;
 function setSleep(v){clearTimeout(sleepT);sleepT=null;sleepAfter=false;if(!v)return toast('Sleep timer off');if(v=='end'){sleepAfter=true;return toast('Stopping after this song')}sleepT=setTimeout(()=>{A.el&&A.el.pause();toast('Sleep timer: goodnight 🌙')},v*60000);toast(`Stopping in ${v} minutes`)}
@@ -698,7 +703,7 @@ async function renderAdmin(m){if(!isAdmin())return go('home');
  const keys=await dbKeys('users'),all=await tx('users','readonly',s=>s.getAll());
  const users=keys.map((k,i)=>({k,...all[i]}));
  const est=navigator.storage?.estimate?await navigator.storage.estimate().catch(()=>null):null;
- m.innerHTML=`<div class="phead"><div class="art" style="--g:linear-gradient(135deg,var(--acc2),var(--acc))">${ic('crown').replace('<svg','<svg style="width:45%;fill:#fff"')}</div><div class="meta"><span class="sub">Admin</span><h1>${esc(SYS.title||'Super duper admin')}</h1><span class="sub">You run Waveform on this computer. ${users.length} account${users.length==1?'':'s'} here.</span><div class="actions"><button class="btn" id="adTitle">Change my title</button></div></div></div>
+ m.innerHTML=`<div class="phead"><div class="art" style="--g:linear-gradient(135deg,var(--acc2),var(--acc))">${ic('crown').replace('<svg','<svg style="width:45%;fill:#fff"')}</div><div class="meta"><span class="sub">Admin</span><h1>${esc(SYS.title||'Admin')}</h1><span class="sub">You run Waveform on this computer. ${users.length} account${users.length==1?'':'s'} here.</span><div class="actions"><button class="btn" id="adTitle">Change my title</button></div></div></div>
  <section class="sec glass"><h2>Accounts</h2><p class="sub">Lock, delete or hand over admin. You can't see inside anyone's account: their music stays locked with their own password.</p><div class="list">${users.map(u=>`<div class="row" style="grid-template-columns:44px minmax(0,1fr) auto;cursor:default">${artHTML(u.name,null)}<div style="display:grid"><span class="t">${esc(u.name)}${u.k==SYS.admin?' · admin':''}${SYS.locked.includes(u.k)?' · locked':''}</span><span class="a">Joined ${new Date(u.created).toLocaleDateString()}${u.k==U?' · you':''}</span></div><div class="actions">${u.k==U?'':`<button class="btn" data-lock="${esc(u.k)}">${SYS.locked.includes(u.k)?'Unlock':'Lock'}</button><button class="btn" data-mkadmin="${esc(u.k)}">Make admin</button><button class="btn danger" data-del="${esc(u.k)}">Delete</button>`}</div></div>`).join('')}</div></section>
  <section class="sec glass"><h2>Sign-ups</h2><p class="sub">Who can make a new account on this computer.</p><div class="seg" id="suSeg">${[['open','Anyone'],['invite','Invite code only'],['closed','Nobody']].map(([v,l])=>`<button data-v="${v}" class="${SYS.signups==v?'on':''}">${l}</button>`).join('')}</div>
   ${SYS.signups=='invite'?`<div style="margin-top:16px"><div class="actions"><button class="btn pri" id="mkInv">Make an invite code</button></div><div class="list" style="margin-top:10px">${SYS.invites.map(i=>`<div class="row" style="grid-template-columns:minmax(0,1fr) auto;cursor:default"><span class="t" style="font-family:ui-monospace,Consolas,monospace">${esc(i.code.replace(/(.{4})(?=.)/g,'$1-'))}</span><div class="actions"><button class="btn" data-cpinv="${esc(i.code)}">Copy</button><button class="btn" data-rminv="${esc(i.code)}">Remove</button></div></div>`).join('')||'<p class="note">No codes yet. Each code works once.</p>'}</div></div>`:''}</section>
@@ -708,7 +713,7 @@ async function renderAdmin(m){if(!isAdmin())return go('home');
   ${SYS.dev?`<div class="glass" style="padding:14px;margin-top:12px;font-family:ui-monospace,Consolas,monospace;font-size:13px;display:grid;gap:4px">${[['accounts',users.length],['your songs',S.tracks.length],['your playlists',S.playlists.length],['storage used',est?Math.round(est.usage/1e6)+' MB':'?'],['storage allowed',est?Math.round(est.quota/1e6)+' MB':'?'],['audio engine',A.ctx?A.ctx.state:'not started'],['screen',innerWidth+'×'+innerHeight],['view',view.name]].map(([a,b])=>`<div>${esc(a)}: <b>${esc(b)}</b></div>`).join('')}</div>`:''}</section>
  <p class="note">Admin settings are stored on this computer. Someone good with computers could change them, but they could never open another account's music.</p>`;
  const q=x=>m.querySelector(x);
- q('#adTitle').onclick=async()=>{const t=await ask('Your admin title','Title',SYS.title||'Super duper admin');if(t==null)return;SYS.title=t.slice(0,40)||null;await saveSys();render()};
+ q('#adTitle').onclick=async()=>{const t=await ask('Your admin title','Title',SYS.title||'Admin');if(t==null)return;SYS.title=t.slice(0,40)||null;await saveSys();render()};
  m.querySelectorAll('[data-lock]').forEach(b=>b.onclick=async()=>{const k=b.dataset.lock;SYS.locked=SYS.locked.includes(k)?SYS.locked.filter(x=>x!=k):[...SYS.locked,k];await saveSys();render()});
  m.querySelectorAll('[data-del]').forEach(b=>b.onclick=async()=>{if(await confirmBox('Delete this account?',`All of "${b.dataset.del}"'s songs, playlists and settings will be erased from this computer for good.`)){await wipeUser(b.dataset.del);toast('Account deleted');render()}});
  m.querySelectorAll('[data-mkadmin]').forEach(b=>b.onclick=async()=>{if(await confirmBox('Hand over admin?',`"${b.dataset.mkadmin}" becomes the admin and you become a regular account. Only they can give it back.`,'Make them admin')){SYS.admin=b.dataset.mkadmin;SYS.dev=false;await saveSys();go('home');renderSide()}});
@@ -722,6 +727,51 @@ async function renderAdmin(m){if(!isAdmin())return go('home');
  q('#annGo').onclick=async()=>{const t=q('#annT').value.trim();if(!t)return toast('Write something first');SYS.announce={text:t,id:uid()};S.seenAnn=SYS.announce.id;save();await saveSys();toast('Posted');render()};
  q('#annRm')&&(q('#annRm').onclick=async()=>{SYS.announce=null;await saveSys();render()});
  q('#devT').onchange=async e=>{SYS.dev=e.target.checked;await saveSys();toast(SYS.dev?'Dev mode on':'Dev mode off');render()}}
+
+/* ---------- shared library (online, via Supabase) ----------
+   Your private library never leaves this computer. Only songs you pick in "Share songs" are uploaded. */
+let SB=null,sbFor=null;
+function loadScript(src){return new Promise((res,rej)=>{const sc=document.createElement('script');sc.src=src;sc.onload=res;sc.onerror=rej;document.head.append(sc)})}
+async function sb(){if(SB&&sbFor==U)return SB;if(!window.supabase)await loadScript('https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.4/dist/umd/supabase.min.js');
+ SB=window.supabase.createClient(SUPABASE_URL,SUPABASE_KEY,{auth:{persistSession:true,autoRefreshToken:true,storageKey:'wf-online-'+U}});sbFor=U;return SB}
+async function remoteBlob(t){const c=await sb();const {data,error}=await c.storage.from('songs').download(t.path);if(error)throw error;return data}
+const extOf=type=>({'audio/mpeg':'mp3','audio/mp3':'mp3','audio/wav':'wav','audio/x-wav':'wav','audio/ogg':'ogg','audio/flac':'flac','audio/mp4':'m4a','audio/x-m4a':'m4a','audio/aac':'aac','audio/webm':'webm','image/jpeg':'jpg','image/png':'png','image/gif':'gif','image/webp':'webp'}[type]||'bin');
+async function renderShared(m){
+ if(location.protocol!='https:'&&location.hostname!='localhost'||window.claude){m.innerHTML=`<h1>Shared</h1><div class="empty" style="margin-top:20px"><h3>Open the website version to use Shared</h3><p class="sub">Sharing with friends needs the internet, which this view blocks. Use the Waveform website instead.</p></div>`;return}
+ m.innerHTML=`<h1>Shared</h1><div class="busy" style="margin-top:20px"><div class="spin"></div><span>Connecting…</span></div>`;
+ let c;try{c=await sb()}catch{m.innerHTML=`<h1>Shared</h1><div class="empty" style="margin-top:20px"><h3>Can't connect right now</h3><p class="sub">Check your internet connection and try again.</p><button class="btn pri" data-go="shared">Try again</button></div>`;return}
+ const {data:{session}}=await c.auth.getSession();if(view.name!='shared')return;
+ if(!session){m.innerHTML=`<h1>Shared</h1><p class="sub" style="margin:8px 0 22px;max-width:60ch">Share songs with your friends and play theirs. This needs an <b>online account</b> (separate from your Waveform password). Your private library stays on this computer; only songs you choose get uploaded.</p>
+  <form class="sec glass" id="olF" style="max-width:460px;display:grid;gap:14px"><div class="tabs"><button type="button" id="olIn" class="on">Sign in</button><button type="button" id="olUp">Create online account</button></div><label class="f">Email<input type="text" id="olE" autocomplete="email" inputmode="email"></label><label class="f">Password<input type="password" id="olP" autocomplete="current-password"></label><p class="err" id="olErr" role="alert"></p><button class="btn pri" id="olGo">Sign in</button></form>`;
+  let up=false;const setUp=v=>{up=v;$('#olIn').classList.toggle('on',!v);$('#olUp').classList.toggle('on',v);$('#olGo').textContent=v?'Create online account':'Sign in';$('#olErr').textContent=''};
+  $('#olIn').onclick=()=>setUp(false);$('#olUp').onclick=()=>setUp(true);
+  $('#olF').onsubmit=async e=>{e.preventDefault();const email=$('#olE').value.trim(),password=$('#olP').value,er=$('#olErr');if(!email||password.length<6)return er.textContent='Enter your email and a password of 6+ characters.';$('#olGo').disabled=true;
+   const r=up?await c.auth.signUp({email,password,options:{data:{name:S.name}}}):await c.auth.signInWithPassword({email,password});$('#olGo').disabled=false;
+   if(r.error)return er.textContent=/not allowed|disabled/i.test(r.error.message)?'New online accounts are invite-only. Ask the admin for an invite.':r.error.message;
+   if(up&&!r.data.session)return er.textContent='Almost there! Check your email for a confirmation link, then sign in here.';render()};return}
+ const me=session.user;
+ const {data:rows,error}=await c.from('shared_songs').select('*').order('created_at',{ascending:false});if(view.name!='shared')return;
+ if(error){m.innerHTML=`<h1>Shared</h1><div class="empty" style="margin-top:20px"><h3>Couldn't load shared songs</h3><p class="sub">${esc(error.message)}</p><button class="btn pri" data-go="shared">Try again</button></div>`;return}
+ REMOTE.clear();for(const r of rows){REMOTE.set('r:'+r.id,{id:'r:'+r.id,remote:true,rid:r.id,path:r.path,owner:r.owner,by:r.owner_name,title:r.title,artist:r.artist||'Unknown artist',album:r.album||'',dur:r.duration||0,peaks:null,cover:r.cover_path?'rc:'+r.cover_path:null,coverPath:r.cover_path,liked:false})}
+ const list=[...REMOTE.values()];
+ m.innerHTML=`<div class="phead"><div class="art" style="--g:linear-gradient(135deg,var(--acc2),var(--acc))">${ic('share').replace('<svg','<svg style="width:45%;fill:#fff"')}</div><div class="meta"><span class="sub">With friends</span><h1>Shared</h1><span class="sub">${list.length} song${list.length==1?'':'s'} · signed in as ${esc(me.email)}</span><div class="actions">${list.length?`<button class="bigplay" id="shPlay" aria-label="Play all">${ic('play')}</button>`:''}<button class="btn pri" id="shAdd">Share songs</button><button class="btn" id="shOut">Sign out</button></div></div></div>
+  ${list.length?`<div class="list">${list.map((t,i)=>`<div class="row" data-id="${esc(t.id)}" style="grid-template-columns:32px 44px minmax(0,1fr) minmax(0,.8fr) 56px auto"><span class="n">${i+1}</span>${artHTML(t.title,t.cover)}<div style="display:grid;overflow:hidden"><span class="t">${esc(t.title)}</span><span class="a">${esc(t.artist)}</span></div><span class="al">Shared by ${esc(t.by)}</span><span class="d">${fmt(t.dur)}</span><div class="actions" style="flex-wrap:nowrap"><button class="btn" data-keep="${esc(t.id)}">Save</button>${t.owner==me.id?`<button class="btn" data-unshare="${esc(t.id)}">Unshare</button>`:''}</div></div>`).join('')}</div>`:'<div class="empty"><h3>Nothing shared yet</h3><p class="sub">Be the first! Pick songs from your library to share with your friends.</p></div>'}
+  <p class="note" style="margin-top:18px">Only share music you made or have the rights to share.</p>`;
+ // cover art: signed links, cached for this session
+ const paths=list.filter(t=>t.coverPath&&!urls.has(t.cover)).map(t=>t.coverPath);if(paths.length){const {data}=await c.storage.from('songs').createSignedUrls(paths,3600);(data||[]).forEach(d=>d.signedUrl&&urls.set('rc:'+d.path,d.signedUrl));hydrateArt(m)}
+ $('#shPlay')&&($('#shPlay').onclick=()=>playList(list.map(t=>t.id)));
+ $('#shOut').onclick=async()=>{await c.auth.signOut();toast('Signed out of sharing');render()};
+ $('#shAdd').onclick=()=>shareSongs(c,me,rows);
+ m.querySelectorAll('[data-keep]').forEach(b=>b.onclick=async e=>{e.stopPropagation();const t=REMOTE.get(b.dataset.keep);b.disabled=true;b.textContent='Saving…';try{const blob=await remoteBlob(t),buf=await blob.arrayBuffer(),info=await decodeInfo(buf.slice(0)),id=uid();await putBlob('a:'+id,buf,blob.type||'audio/mpeg');let cover=null;if(t.coverPath){const {data:cb}=await c.storage.from('songs').download(t.coverPath);if(cb){cover='img:'+uid();await putBlob(cover,await cb.arrayBuffer(),cb.type)}}S.tracks.push({id,title:t.title,artist:t.artist,album:t.album,dur:info.dur,peaks:info.peaks,added:Date.now(),plays:0,liked:false,cover});await saveNow();b.textContent='Saved';toast(`${t.title} saved to your library`)}catch{b.disabled=false;b.textContent='Save';toast("Couldn't save that song")}});
+ m.querySelectorAll('[data-unshare]').forEach(b=>b.onclick=async e=>{e.stopPropagation();const t=REMOTE.get(b.dataset.unshare);if(!await confirmBox('Unshare this song?',`"${t.title}" will be removed from Shared for everyone. Your own copy stays in your library.`,'Unshare'))return;await c.storage.from('songs').remove([t.path,...(t.coverPath?[t.coverPath]:[])]);const {error}=await c.from('shared_songs').delete().eq('id',t.rid);toast(error?"Couldn't unshare it":'Unshared');render()})}
+async function shareSongs(c,me,rows){const have=new Set(rows.filter(r=>r.owner==me.id).map(r=>(r.title+'|'+r.artist).toLowerCase()));
+ const r=await modal(`<h2 style="margin:0">Share songs</h2><p class="sub" style="margin:0">Pick songs from your library. Your friends will be able to play them.</p><input type="search" id="sq" placeholder="Search"><div style="display:grid;gap:4px;max-height:45vh;overflow:auto">${S.tracks.map(t=>{const done=have.has((t.title+'|'+t.artist).toLowerCase());return`<label class="toggle" style="font-weight:400" data-txt="${esc((t.title+' '+t.artist).toLowerCase())}"><input type="checkbox" value="${t.id}" ${done?'disabled':''}><span><b>${esc(t.title)}</b> <span class="sub">${esc(t.artist)}${done?' · already shared':''}</span></span></label>`}).join('')||'<p class="sub">Your library is empty.</p>'}</div><p class="note" style="margin:0">Only share music you made or have the rights to share.</p><div class="actions"><button class="btn pri" id="sgo">Share</button><button class="btn" data-close>Cancel</button></div>`,b=>{b.querySelector('#sq').oninput=e=>{const q=e.target.value.toLowerCase();b.querySelectorAll('[data-txt]').forEach(l=>l.classList.toggle('hidden',!l.dataset.txt.includes(q)))};b.querySelector('#sgo').onclick=()=>closeModal([...b.querySelectorAll('input[type=checkbox]:checked')].map(x=>x.value))});
+ if(!r||!r.length)return;modal(`<h2 style="margin:0">Sharing ${r.length} song${r.length>1?'s':''}</h2><div class="busy"><div class="spin"></div><span id="shMsg">${LOADING[Math.floor(Math.random()*LOADING.length)]}</span></div><p class="note" id="shN">0 of ${r.length}</p>`);
+ let ok=0,bad=0;for(const id of r){const t=T(id);try{const a=await getBlob('a:'+id),path=`${me.id}/${uid()}.${extOf(a.type)}`;let e1=(await c.storage.from('songs').upload(path,a,{contentType:a.type||'audio/mpeg'})).error;if(e1)throw e1;
+  let cp=null;if(t.cover){const cb=await getBlob(t.cover);if(cb){cp=`${me.id}/${uid()}.${extOf(cb.type)}`;if((await c.storage.from('songs').upload(cp,cb,{contentType:cb.type})).error)cp=null}}
+  const {error}=await c.from('shared_songs').insert({owner_name:S.name,title:t.title,artist:t.artist,album:t.album,duration:t.dur,path,cover_path:cp});if(error){await c.storage.from('songs').remove([path,...(cp?[cp]:[])]);throw error}ok++}catch(e){bad++;console.warn(e)}
+  const n=$('#shN');if(n)n.textContent=`${ok+bad} of ${r.length}`}
+ closeModal();toast(`Shared ${ok} song${ok==1?'':'s'}`+(bad?` · ${bad} failed (the free plan limits files to 50 MB each)`:''));render()}
 
 /* ---------- install as an app (outside Claude) ---------- */
 let installEvt=null;
