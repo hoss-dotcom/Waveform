@@ -659,7 +659,7 @@ async function songForm(t,o={}){let cov=t.cover;const r=await modal(`<h2 style="
   b.querySelector('#ef').onsubmit=e=>{e.preventDefault();const a=b.querySelector('#ea').value.trim();if(!a){const ea=b.querySelector('#ea');b.querySelector('#eer').textContent='Please add the author above first.';ea.style.borderColor='#ff6b6b';ea.scrollIntoView({block:'center'});ea.focus();toast('Add the author to save');return}
    t.title=b.querySelector('#et').value.trim()||t.title;t.artist=a;t.album=b.querySelector('#eal').value.trim();t.lyrics=b.querySelector('#ely').value.trim();t.cover=cov;closeModal('ok')}});
  return r}
-async function editSong(t){const r=await songForm(t);if(r){save();toast(t.lyrics?`Saved “${t.title}” with ${parseLyrics(t.lyrics).synced?'synced ':''}lyrics`:`Saved “${t.title}”`);if(cur()==t){curArtURL=t.cover?await blobURL(t.cover):null;setSession(t);if(S.settings.bgType=='art')applyLook()}renderAll()}}
+async function editSong(t){const key=(t.title+'|'+t.artist).toLowerCase();const r=await songForm(t);if(r){save();syncSharedCopy(t,key);toast(t.lyrics?`Saved “${t.title}” with ${parseLyrics(t.lyrics).synced?'synced ':''}lyrics`:`Saved “${t.title}”`);if(cur()==t){curArtURL=t.cover?await blobURL(t.cover):null;setSession(t);if(S.settings.bgType=='art')applyLook()}renderAll()}}
 async function editPlaylist(p){const r=await modal(`<h2 style="margin:0">Edit playlist</h2><form id="pf" style="display:grid;gap:12px"><div style="display:flex;gap:14px;align-items:center"><div id="pcv">${artHTML(p.name,p.cover).replace('class="art"','class="art" style="width:90px;height:90px;font-size:36px"')}</div><div class="actions"><button type="button" class="btn" id="pcov">Change cover</button></div></div><label class="f">Name<input type="text" id="pn" value="${esc(p.name)}" maxlength="80"></label><label class="f">Description<textarea id="pd" maxlength="300" rows="3">${esc(p.desc||'')}</textarea></label><div class="actions"><button class="btn pri">Save</button><button type="button" class="btn" data-close>Cancel</button></div></form>`,b=>{hydrateArt(b);let cov=p.cover;b.querySelector('#pcov').onclick=async()=>{const id=await pickImage(600);if(id){cov=id;b.querySelector('#pcv').innerHTML=`<div class="art" style="width:90px;height:90px"><img alt="" src="${await blobURL(id)}"></div>`}};b.querySelector('#pf').onsubmit=e=>{e.preventDefault();p.name=b.querySelector('#pn').value.trim()||p.name;p.desc=b.querySelector('#pd').value.trim();p.cover=cov;closeModal('ok')}});if(r){save();render()}}
 $('#newPl').onclick=async()=>{const n=await ask('New playlist','Name',`My playlist #${S.playlists.length+1}`,'Create');if(!n)return;const p={id:uid(),name:n,desc:'',cover:null,ids:[]};S.playlists.push(p);save();go('pl~'+p.id)};
 
@@ -793,6 +793,10 @@ const canEdit=t=>t.owner==MEID||MOD;
 async function saveRemote(t){try{const c=await sb();const blob=await remoteBlob(t),buf=await blob.arrayBuffer(),info=await decodeInfo(buf.slice(0)),id=uid();await putBlob('a:'+id,buf,blob.type||'audio/mpeg');let cover=null;if(t.coverPath){const {data:cb}=await c.storage.from('songs').download(t.coverPath);if(cb){cover='img:'+uid();await putBlob(cover,await cb.arrayBuffer(),cb.type)}}S.tracks.push({id,title:t.title,artist:t.artist,album:t.album,lyrics:t.lyrics||'',dur:info.dur,peaks:info.peaks,added:Date.now(),plays:0,liked:false,cover});await saveNow();toast(`${t.title} saved to your library`);return true}catch{toast("Couldn't save that song");return false}}
 // Edit a song you shared: the change is saved online, for everyone.
 async function pushShared(t){try{const c=await sb();const {data,error}=await c.from('shared_songs').update({title:t.title,artist:t.artist,album:t.album||null,lyrics:t.lyrics||null}).eq('id',t.rid).select();if(error||!data?.length)throw error||new Error('not allowed');toast('Saved for everyone');return true}catch(e){toast("Couldn't save it online. The admin needs to run the latest Supabase SQL.");console.warn(e);return false}}
+// If you shared this song, keep the shared copy's info and lyrics the same as yours.
+async function syncSharedCopy(t,oldKey){if(window.claude||!navigator.onLine)return;let rid=t.sharedRid;
+ if(!rid){const k=oldKey||(t.title+'|'+t.artist).toLowerCase();const m=[...REMOTE.values()].find(r=>r.owner==MEID&&MEID&&(r.title+'|'+r.artist).toLowerCase()==k);if(m)rid=t.sharedRid=m.rid}
+ if(!rid)return;if(await pushShared({...t,rid}))save()}
 async function editShared(t){const r=await songForm(t,{heading:'Edit your shared song',noCover:true});if(r){await pushShared(t);renderCur();render()}}
 function loadScript(src){return new Promise((res,rej)=>{const sc=document.createElement('script');sc.src=src;sc.onload=res;sc.onerror=rej;document.head.append(sc)})}
 async function sb(){if(SB&&sbFor==U)return SB;if(!window.supabase)await loadScript('https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.4/dist/umd/supabase.min.js');
@@ -843,7 +847,7 @@ async function shareSongs(c,me,rows){const have=new Set(rows.filter(r=>r.owner==
 async function uploadOne(c,me,id){const t=S.tracks.find(x=>x.id==id);if(!t)return;const a=await getBlob('a:'+id);if(!a)return;if(a.size>50e6)throw new Error('too big');
  const path=`${me.id}/${uid()}.${extOf(a.type)}`;let e1=(await c.storage.from('songs').upload(path,a,{contentType:a.type||'audio/mpeg'})).error;if(e1)throw e1;
  let cp=null;if(t.cover){const cb=await getBlob(t.cover);if(cb){cp=`${me.id}/${uid()}.${extOf(cb.type)}`;if((await c.storage.from('songs').upload(cp,cb,{contentType:cb.type})).error)cp=null}}
- const {error}=await c.from('shared_songs').insert({owner_name:S.name,lyrics:t.lyrics||null,title:t.title,artist:t.artist,album:t.album,duration:t.dur,path,cover_path:cp});if(error){await c.storage.from('songs').remove([path,...(cp?[cp]:[])]);throw error}}
+ const {data:ins,error}=await c.from('shared_songs').insert({owner_name:S.name,lyrics:t.lyrics||null,title:t.title,artist:t.artist,album:t.album,duration:t.dur,path,cover_path:cp}).select();if(!error&&ins?.[0])t.sharedRid=ins[0].id;if(error){await c.storage.from('songs').remove([path,...(cp?[cp]:[])]);throw error}}
 // Songs that couldn't upload stay in your library (offline) and retry later.
 function whyFailed(e){const m=String(e?.message||e||'');
  if(/too big|payload too large|maximum allowed size|413/i.test(m))return 'The file is bigger than Supabase allows (50 MB on the free plan).';
@@ -902,7 +906,7 @@ async function syncLyrics(t){const L=parseLyrics(t.lyrics),lines=L.lines.map(l=>
   b.onkeydown=e=>{if(e.code=='Space'){e.preventDefault();next()}}});
  if(done!='done')return;
  const f=s=>`[${String(Math.floor(s/60)).padStart(2,'0')}:${(s%60).toFixed(2).padStart(5,'0')}]`;
- t.lyrics=lines.map((l,k)=>f(stamps[k])+l).join('\n');save();if(t.remote)await pushShared(t);toast('Lyrics synced!');render()}
+ t.lyrics=lines.map((l,k)=>f(stamps[k])+l).join('\n');save();if(t.remote)await pushShared(t);else syncSharedCopy(t);toast('Lyrics synced!');render()}
 
 /* ---------- search bar on top ---------- */
 let gqT;
