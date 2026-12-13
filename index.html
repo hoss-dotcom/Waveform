@@ -56,7 +56,12 @@ label.f span.v{font-weight:400;color:var(--sub)}
 /* ---------- app layout ---------- */
 #app{display:grid;grid-template-columns:260px minmax(0,1fr);grid-template-rows:minmax(0,1fr) auto;gap:10px;height:100vh;height:100dvh;padding:10px}
 #side{grid-row:1;display:flex;flex-direction:column;padding:16px 10px;overflow:auto}
-#main{grid-row:1;overflow:auto;padding:22px clamp(16px,3vw,36px) 40px;position:relative}
+#mw{grid-row:1;display:flex;flex-direction:column;overflow:hidden}
+#top{display:flex;align-items:center;gap:10px;padding:14px clamp(16px,3vw,36px) 4px}
+#top .sbox{position:relative;flex:1;max-width:560px}
+#top .sbox svg{position:absolute;left:14px;top:50%;transform:translateY(-50%);width:20px;height:20px;fill:var(--sub);pointer-events:none}
+#gq{padding-left:44px;border-radius:999px}
+#main{flex:1;overflow:auto;padding:18px clamp(16px,3vw,36px) 40px;position:relative}
 #bar{grid-column:1/-1;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,2fr) minmax(0,1fr);align-items:center;gap:14px;padding:10px 16px}
 .logo{display:flex;align-items:center;gap:10px;padding:4px 10px 18px;font-weight:700;font-size:24px;letter-spacing:-.02em;background:none;border:0;text-align:left}
 .logo svg{width:38px;height:38px;flex:none}
@@ -199,7 +204,7 @@ textarea.code{font-family:ui-monospace,Consolas,monospace;font-size:14px;min-hei
  #side #navs{display:flex;width:100%}
  #side .logo,#side .sidehead,#side #pls,#side .sig{display:none}
  #side .nav{flex-direction:column;gap:2px;font-size:11px;padding:6px 4px;justify-content:center;flex:1 0 64px}
- #main{grid-row:1}
+ #mw{grid-row:1}
  #bar{grid-row:2;grid-template-columns:minmax(0,1fr) auto;padding:8px 10px}
  #bar .ctrl{grid-column:1/-1;grid-row:2}
  #bar .right{grid-column:2;grid-row:1}
@@ -243,7 +248,7 @@ textarea.code{font-family:ui-monospace,Consolas,monospace;font-size:14px;min-hei
   <div id="pls"></div>
   <div class="sig" id="sig"></div>
  </aside>
- <main id="main" class="glass"></main>
+ <section id="mw" class="glass"><div id="top" role="search"><div class="sbox"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15.5 14h-.8l-.3-.3A6.5 6.5 0 1 0 14 15.5l.3.3v.8l5 5 1.5-1.5-5-5zm-6 0a4.5 4.5 0 1 1 0-9 4.5 4.5 0 0 1 0 9z"/></svg><input type="search" id="gq" placeholder="Search songs, artists, lyrics, playlists and shared songs" aria-label="Search everything"></div></div><main id="main"></main></section>
  <footer id="bar" class="glass">
   <div class="cur" id="cur"></div>
   <div class="ctrl">
@@ -548,12 +553,12 @@ async function enter(){$('#auth').classList.add('hidden');$('#app').classList.re
  P.queue=(S.last.queue||[]).filter(T);P.idx=Math.min(S.last.idx,P.queue.length-1);await applyLook();renderAll();go(location.hash.slice(1)||'home');
  if(P.idx>=0)load(P.queue[P.idx],false,S.last.pos);else{renderCur();drawWave()}
  if(A.el)A.el.volume=S.last.vol;$('#vol').value=S.last.vol;setPlayIcon();setTimeout(()=>toast(`Welcome back, ${S.name}`),300);if(SYS.announce?.text&&S.seenAnn!=SYS.announce.id){S.seenAnn=SYS.announce.id;save();modal(`<h2 style="margin:0">${ic('crown').replace('<svg','<svg style="width:26px;height:26px;fill:var(--acc);vertical-align:-4px;margin-right:6px"')}From the admin</h2><p style="margin:0;white-space:pre-wrap">${esc(SYS.announce.text)}</p><button class="btn pri" data-close>Got it</button>`)}}
-async function logout(){await saveNow();if(A.el){A.el.pause();A.el.removeAttribute('src')}for(const u of urls.values())URL.revokeObjectURL(u);urls.clear();U=K=RAW=S=null;P.queue=[];P.idx=-1;curArtURL=null;$('#app').classList.add('hidden');$('#auth').classList.remove('hidden');$('#tweaks').textContent='';document.documentElement.removeAttribute('style');$('#bg').style.cssText='';$('#dim').style.background='';document.documentElement.className='';setMode('in');showWho()}
+async function logout(){await saveNow();if(A.el){A.el.pause();A.el.removeAttribute('src')}for(const u of urls.values())URL.revokeObjectURL(u);urls.clear();U=K=RAW=S=null;P.queue=[];P.idx=-1;curArtURL=null;$('#gq').value='';$('#app').classList.add('hidden');$('#auth').classList.remove('hidden');$('#tweaks').textContent='';document.documentElement.removeAttribute('style');$('#bg').style.cssText='';$('#dim').style.background='';document.documentElement.className='';setMode('in');showWho()}
 
 /* ---------- views ---------- */
 const NAVS=[['home','Home','home'],['songs','Songs','songs'],['liked','Liked','heart'],['np','Now playing','np'],['shared','Shared','share'],['look','Customize','brush'],['account','Account','user']];
-NAVS.push(['admin','Admin','crown']);
-function drawNavs(){$('#navs').innerHTML=NAVS.filter(n=>n[0]!='admin'||isAdmin()).map(([k,l,i])=>`<button class="nav" data-go="${k}">${ic(i)}<span>${l}</span></button>`).join('')}
+NAVS.push(['admin','Admin','crown'],['search','Search','songs']);
+function drawNavs(){$('#navs').innerHTML=NAVS.filter(n=>n[0]!='search'&&(n[0]!='admin'||isAdmin())).map(([k,l,i])=>`<button class="nav" data-go="${k}">${ic(i)}<span>${l}</span></button>`).join('')}
 $('#newPl').innerHTML=ic('plus');$('#bShuf').innerHTML=ic('shuf');$('#bPrev').innerHTML=ic('prev');$('#bNext').innerHTML=ic('next');$('#bRep').innerHTML=ic('rep');$('#bQueue').innerHTML=ic('queue');$('#bMute').innerHTML=ic('vol');
 let view={name:'home'};
 function go(v){const [n,a]=v.split('~');view={name:(NAVS.some(x=>x[0]==n)&&(n!='admin'||isAdmin()))||n=='pl'?n:'home',arg:a};history.replaceState(null,'',view.name=='home'?' ':'#'+n);render();$('#main').scrollTop=0}
@@ -593,6 +598,7 @@ function render(){const m=$('#main'),s=S;renderSide();const v=view.name;
  else if(v=='account')renderAccount(m);
  else if(v=='admin')renderAdmin(m);
  else if(v=='shared')renderShared(m);
+ else if(v=='search')renderSearch(m);
  hydrateArt(m);markRows();}
 let upCtx=null;
 function setSleep(v){clearTimeout(sleepT);sleepT=null;sleepAfter=false;if(!v)return toast('Sleep timer off');if(v=='end'){sleepAfter=true;return toast('Stopping after this song')}sleepT=setTimeout(()=>{A.el&&A.el.pause();toast('Sleep timer: goodnight 🌙')},v*60000);toast(`Stopping in ${v} minutes`)}
@@ -646,7 +652,7 @@ $('#bQueue').onclick=()=>go(view.name=='np'?'home':'np');
 $('#vol').oninput=e=>{ensureAudioElOnly();A.el.volume=+e.target.value;A.el.muted=false;$('#bMute').innerHTML=ic(A.el.volume?'vol':'mute');S.last.vol=A.el.volume;save()};
 $('#bMute').onclick=()=>{ensureAudioElOnly();A.el.muted=!A.el.muted;$('#bMute').innerHTML=ic(A.el.muted?'mute':'vol')};
 document.addEventListener('keydown',e=>{if(!S||e.target.closest('input,textarea,select,[contenteditable]')||!$('#modal').classList.contains('hidden'))return;
- if(e.code=='Space'){e.preventDefault();toggle()}else if(e.key=='ArrowRight'&&e.shiftKey)next();else if(e.key=='ArrowLeft'&&e.shiftKey)prev();else if(e.key=='ArrowRight'&&A.el)A.el.currentTime+=5;else if(e.key=='ArrowLeft'&&A.el)A.el.currentTime-=5;else if(e.key.toLowerCase()=='l'&&cur()){const t=cur();t.liked=!t.liked;save();renderCur();toast(t.liked?'Liked':'Unliked')}else if(e.key=='/'){e.preventDefault();go('songs');setTimeout(()=>$('#q')?.focus(),0)}});
+ if(e.code=='Space'){e.preventDefault();toggle()}else if(e.key=='ArrowRight'&&e.shiftKey)next();else if(e.key=='ArrowLeft'&&e.shiftKey)prev();else if(e.key=='ArrowRight'&&A.el)A.el.currentTime+=5;else if(e.key=='ArrowLeft'&&A.el)A.el.currentTime-=5;else if(e.key.toLowerCase()=='l'&&cur()){const t=cur();t.liked=!t.liked;save();renderCur();toast(t.liked?'Liked':'Unliked')}else if(e.key=='/'){e.preventDefault();$('#gq').focus()}});
 
 /* ---------- customize ---------- */
 function setS(k,v){S.settings[k]=v;save();applyLook()}
@@ -801,6 +807,27 @@ async function shareSongs(c,me,rows){const have=new Set(rows.filter(r=>r.owner==
   const {error}=await c.from('shared_songs').insert({owner_name:S.name,lyrics:t.lyrics||null,title:t.title,artist:t.artist,album:t.album,duration:t.dur,path,cover_path:cp});if(error){await c.storage.from('songs').remove([path,...(cp?[cp]:[])]);throw error}ok++}catch(e){bad++;console.warn(e)}
   const n=$('#shN');if(n)n.textContent=`${ok+bad} of ${r.length}`}
  closeModal();toast(`Shared ${ok} song${ok==1?'':'s'}`+(bad?` · ${bad} failed (the free plan limits files to 50 MB each)`:''));render()}
+
+/* ---------- search bar on top ---------- */
+let gqT;
+$('#gq').addEventListener('input',()=>{clearTimeout(gqT);gqT=setTimeout(()=>{if(!S)return;if(view.name!='search')go('search');else render()},150)});
+$('#gq').addEventListener('keydown',e=>{if(e.key=='Escape'){$('#gq').value='';$('#gq').blur();if(view.name=='search')go('home')}});
+function renderSearch(m){const q=$('#gq').value.trim().toLowerCase();
+ if(!q){m.innerHTML=`<h1>Search</h1><p class="sub" style="margin-top:10px">Type above to search your songs, artists, lyrics, playlists and shared songs. Press / anytime to jump here.</p>`;return}
+ const has=(...x)=>x.join(' ').toLowerCase().includes(q);
+ const songs=S.tracks.filter(t=>has(t.title,t.artist,t.album));
+ const inLyrics=S.tracks.filter(t=>!songs.includes(t)&&t.lyrics&&t.lyrics.toLowerCase().includes(q));
+ const pls=S.playlists.filter(p=>has(p.name,p.desc||''));
+ const shared=[...REMOTE.values()].filter(t=>has(t.title,t.artist,t.album,t.by));
+ const none=!songs.length&&!inLyrics.length&&!pls.length&&!shared.length;
+ m.innerHTML=`<h1>Results for “${esc($('#gq').value.trim())}”</h1>
+  ${none?'<div class="empty" style="margin-top:20px"><h3>Nothing in your library matches</h3><p class="sub">Try another word, or look in Shared.</p></div>':''}
+  ${songs.length?`<h2>Songs</h2>${songRows(songs)}`:''}
+  ${inLyrics.length?`<h2>In lyrics</h2>${songRows(inLyrics)}`:''}
+  ${pls.length?`<h2>Playlists</h2><div class="grid">${pls.map(p=>`<button class="card" data-go="pl~${p.id}">${artHTML(p.name,p.cover)}<b>${esc(p.name)}</b><small>${p.ids.length} song${p.ids.length==1?'':'s'}</small></button>`).join('')}</div>`:''}
+  ${shared.length?`<h2>Shared by friends</h2><div class="list">${shared.map((t,i)=>`<div class="row" data-id="${esc(t.id)}" style="grid-template-columns:32px 44px minmax(0,1fr) minmax(0,.8fr) 56px"><span class="n">${i+1}</span>${artHTML(t.title,t.cover)}<div style="display:grid;overflow:hidden"><span class="t">${esc(t.title)}</span><span class="a">${esc(t.artist)}</span></div><span class="al">Shared by ${esc(t.by)}</span><span class="d">${fmt(t.dur)}</span></div>`).join('')}</div>`:''}
+  <div class="actions" style="margin-top:22px"><button class="btn" id="srShared">Search people and songs in Shared</button></div>`;
+ $('#srShared').onclick=()=>{view={name:'shared',sq:q};history.replaceState(null,'','#shared');render()}}
 
 /* ---------- install as an app (outside Claude) ---------- */
 let installEvt=null;
