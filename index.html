@@ -145,6 +145,22 @@ label.f span.v{font-weight:400;color:var(--sub)}
 .right input{max-width:120px}
 #mini{width:54px;height:28px}
 
+/* ---------- lyrics (big, colored, line-by-line) ---------- */
+#main.lyr{padding:0;background:var(--lbg);transition:background .6s}
+#mw:has(#main.lyr){background:var(--lbg)}
+.lyrwrap{min-height:100%;padding:28px clamp(20px,5vw,64px) 45vh;color:#fff}
+.lyrtop{display:flex;align-items:center;gap:14px;margin-bottom:28px;flex-wrap:wrap}
+.lyrtop .art{width:56px;height:56px;border-radius:10px;font-size:22px}
+.lyrtop .meta{display:grid;flex:1 1 180px}.lyrtop .meta span{opacity:.8;font-size:14px}
+.lyrtop .btn{background:rgba(0,0,0,.22);border-color:transparent;color:#fff}
+.lyr p.ln{font-size:clamp(26px,3.4vw,40px);font-weight:700;line-height:1.25;margin:0 0 18px;letter-spacing:-.01em;color:rgba(0,0,0,.55);transition:color .25s,transform .25s;transform-origin:left center;max-width:26ch;cursor:default}
+.lyr.synced p.ln{cursor:pointer}.lyr.synced p.ln:hover{color:rgba(255,255,255,.9)}
+.lyr p.ln.past{color:rgba(255,255,255,.72)}
+.lyr p.ln.on{color:#fff}
+.lyr p.ln.gap{height:10px}
+.lyr.plain p.ln{color:#fff}
+.lyrnote{margin-top:40px;font-size:14px;opacity:.8}
+.lyrback{position:sticky;bottom:18px;float:right;background:#fff;color:#111;border:0;border-radius:999px;padding:10px 18px;font-weight:700;min-height:44px;box-shadow:0 8px 24px rgba(0,0,0,.3)}
 /* ---------- customize ---------- */
 .sec{padding:20px;margin-bottom:16px}
 .sec h2{margin:0 0 4px}
@@ -263,6 +279,7 @@ textarea.code{font-family:ui-monospace,Consolas,monospace;font-size:14px;min-hei
   </div>
   <div class="right">
    <canvas id="mini" aria-hidden="true"></canvas>
+   <button class="ib" id="bLyr" aria-label="Lyrics"></button>
    <button class="ib" id="bQueue" aria-label="Now playing and queue"></button>
    <button class="ib vol" id="bMute" aria-label="Mute"></button>
    <input type="range" class="vol" id="vol" min="0" max="1" step="0.01" value="0.8" aria-label="Volume">
@@ -328,7 +345,7 @@ const I={
  shuf:'M10.6 9.2 5.4 4 4 5.4l5.2 5.2 1.4-1.4zM14.5 4l2 2L4 18.6 5.4 20 18 7.5l2 2V4h-5.5zm.3 9.4-1.4 1.4 3.1 3.1-2 2.1H20v-5.5l-2 2-3.2-3.1z',
  rep:'M7 7h10v3l4-4-4-4v3H5v6h2V7zm10 10H7v-3l-4 4 4 4v-3h12v-6h-2v4z', vol:'M3 9v6h4l5 5V4L7 9H3zm13.5 3A4.5 4.5 0 0 0 14 8v8a4.5 4.5 0 0 0 2.5-4zM14 3.2v2.1a7 7 0 0 1 0 13.4v2.1a9 9 0 0 0 0-17.6z',
  mute:'M16.5 12A4.5 4.5 0 0 0 14 8v2.2l2.5 2.5V12zM19 12c0 .9-.2 1.8-.5 2.6l1.5 1.5A9 9 0 0 0 14 3.2v2.1c2.9.9 5 3.5 5 6.7zM4.3 3 3 4.3 7.7 9H3v6h4l5 5v-6.7l4.3 4.3c-.7.5-1.4.9-2.3 1.2v2.1a9 9 0 0 0 3.7-1.8l2 2 1.3-1.3-9-9L4.3 3zM12 4 9.9 6.1 12 8.2V4z',
- more:'M12 8a2 2 0 1 0 0-4 2 2 0 0 0 0 4zm0 2a2 2 0 1 0 0 4 2 2 0 0 0 0-4zm0 6a2 2 0 1 0 0 4 2 2 0 0 0 0-4z', crown:'M3 18h18v2H3zm0-2L5 6l5 4 2-6 2 6 5-4 2 10z', share:'M16 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zm-8 0a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zm0 2c-2.7 0-8 1.3-8 4v3h16v-3c0-2.7-5.3-4-8-4zm8 0c-.3 0-.7 0-1.1.1 1.3.9 2.1 2.2 2.1 3.9v3h7v-3c0-2.7-5.3-4-8-4z', queue:'M3 6h12v2H3zm0 4h12v2H3zm0 4h8v2H3zm14 0v-4h2v4h4v2h-4v4h-2v-4h-4v-2z',
+ more:'M12 8a2 2 0 1 0 0-4 2 2 0 0 0 0 4zm0 2a2 2 0 1 0 0 4 2 2 0 0 0 0-4zm0 6a2 2 0 1 0 0 4 2 2 0 0 0 0-4z', crown:'M3 18h18v2H3zm0-2L5 6l5 4 2-6 2 6 5-4 2 10z', share:'M16 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zm-8 0a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zm0 2c-2.7 0-8 1.3-8 4v3h16v-3c0-2.7-5.3-4-8-4zm8 0c-.3 0-.7 0-1.1.1 1.3.9 2.1 2.2 2.1 3.9v3h7v-3c0-2.7-5.3-4-8-4z', mic:'M12 14a3 3 0 0 0 3-3V5a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.9V21h2v-3.1a7 7 0 0 0 6-6.9h-2z', queue:'M3 6h12v2H3zm0 4h12v2H3zm0 4h8v2H3zm14 0v-4h2v4h4v2h-4v4h-2v-4h-4v-2z',
 };
 const ic=(n)=>`<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${I[n]}"/></svg>`;
 
@@ -441,7 +458,7 @@ async function load(id,autoplay,pos=0){
  renderCur();drawWave();setSession(t);
  if(S.settings.bgType=='art')applyLook();
  if(autoplay){ensureAudio();try{await A.el.play();t.plays=(t.plays||0)+1;S.recent=[id,...S.recent.filter(x=>x!=id)].slice(0,20);save()}catch{}}
- markRows();if(view.name=='np')render();
+ markRows();if(view.name=='np'||view.name=='lyrics')render();
 }
 function ensureAudioEl(){if(!A.el){const c=A.ctx;ensureAudioElOnly()}}
 function ensureAudioElOnly(){if(A.el)return;A.el=new Audio();A.el.preload='auto';A.el.volume=S.last.vol??.8;A.el.addEventListener('timeupdate',onTime);A.el.addEventListener('ended',onEnded);A.el.addEventListener('play',()=>{setPlayIcon();loop()});A.el.addEventListener('pause',()=>{setPlayIcon();saveLast()});A.el.addEventListener('error',()=>{if(A.el.src)toast("That song couldn't play. The file may be in a format this browser can't read.")})}
@@ -559,9 +576,9 @@ async function logout(){await saveNow();if(A.el){A.el.pause();A.el.removeAttribu
 
 /* ---------- views ---------- */
 const NAVS=[['home','Home','home'],['songs','Songs','songs'],['liked','Liked','heart'],['np','Now playing','np'],['shared','Shared','share'],['look','Customize','brush'],['account','Account','user']];
-NAVS.push(['admin','Admin','crown'],['search','Search','songs']);
-function drawNavs(){$('#navs').innerHTML=NAVS.filter(n=>n[0]!='search'&&(n[0]!='admin'||isAdmin())).map(([k,l,i])=>`<button class="nav" data-go="${k}">${ic(i)}<span>${l}</span></button>`).join('')}
-$('#newPl').innerHTML=ic('plus');$('#bShuf').innerHTML=ic('shuf');$('#bPrev').innerHTML=ic('prev');$('#bNext').innerHTML=ic('next');$('#bRep').innerHTML=ic('rep');$('#bQueue').innerHTML=ic('queue');$('#bMute').innerHTML=ic('vol');
+NAVS.push(['admin','Admin','crown'],['search','Search','songs'],['lyrics','Lyrics','mic']);
+function drawNavs(){$('#navs').innerHTML=NAVS.filter(n=>!['search','lyrics'].includes(n[0])&&(n[0]!='admin'||isAdmin())).map(([k,l,i])=>`<button class="nav" data-go="${k}">${ic(i)}<span>${l}</span></button>`).join('')}
+$('#newPl').innerHTML=ic('plus');$('#bLyr').innerHTML=ic('mic');$('#bShuf').innerHTML=ic('shuf');$('#bPrev').innerHTML=ic('prev');$('#bNext').innerHTML=ic('next');$('#bRep').innerHTML=ic('rep');$('#bQueue').innerHTML=ic('queue');$('#bMute').innerHTML=ic('vol');
 let view={name:'home'};
 function go(v){const [n,a]=v.split('~');view={name:(NAVS.some(x=>x[0]==n)&&(n!='admin'||isAdmin()))||n=='pl'?n:'home',arg:a};history.replaceState(null,'',view.name=='home'?' ':'#'+n);render();$('#main').scrollTop=0}
 document.addEventListener('click',e=>{const g=e.target.closest('[data-go]');if(g){go(g.dataset.go)}});
@@ -571,7 +588,7 @@ function artHTML(name,cover){return`<div class="art" style="--g:${genGrad(name)}
 async function hydrateArt(root){for(const el of root.querySelectorAll('[data-img]')){const u=await blobURL(el.dataset.img);if(u){el.innerHTML=`<img alt="" src="${u}">`;el.removeAttribute('data-img')}}}
 function songRows(list,ctx){if(!list.length)return'';return`<div class="list">${list.map((t,i)=>`<div class="row" data-id="${t.id}" data-i="${i}"><span class="n">${i+1}</span>${artHTML(t.title,t.cover)}<div style="display:grid;overflow:hidden"><span class="t">${esc(t.title)}</span><span class="a">${esc(t.artist)}</span></div><span class="al">${esc(t.album)}</span><button class="ib${t.liked?' on':''}" data-like="${t.id}" aria-label="${t.liked?'Unlike':'Like'}">${ic(t.liked?'heart':'heartO')}</button><span class="d">${fmt(t.dur)}</span><button class="ib" data-more="${t.id}" aria-label="More options">${ic('more')}</button></div>`).join('')}</div>`}
 let listCtx=[],plCtx=null;
-function render(){const m=$('#main'),s=S;renderSide();const v=view.name;
+function render(){const m=$('#main'),s=S;m.classList.toggle('lyr',view.name=='lyrics');m.classList.remove('synced','plain');if(view.name!='lyrics')stopLyr();renderSide();const v=view.name;
  if(v=='home'){const t=cur(),h=new Date().getHours(),greet=h<5?'Up late':h<12?'Good morning':h<18?'Good afternoon':'Good evening';const recent=s.recent.map(T).filter(Boolean).slice(0,8);
   m.innerHTML=`<div class="hero"><div><h1>${greet}, ${esc(s.name)}</h1><p class="sub">${s.tracks.length?`${s.tracks.length} song${s.tracks.length>1?'s':''} in your library, ${s.playlists.length} playlist${s.playlists.length==1?'':'s'}. No ads, ever.`:'Your library is empty. Add some songs to get started.'}</p><div class="actions"><button class="btn pri" id="addSongs">${ic('plus').replace('<svg','<svg style="width:18px;height:18px;fill:currentColor;vertical-align:-3px;margin-right:4px"')}Add songs</button><button class="btn" data-go="look">Customize</button></div></div>
    ${t?`<button class="now glass card" data-go="np" style="grid-template-columns:auto 1fr;display:grid">${artHTML(t.title,t.cover)}<div><small>${A.el&&!A.el.paused?'Playing now':'Ready to play'}</small><h3 style="font-size:22px;margin:4px 0">${esc(t.title)}</h3><span class="sub">${esc(t.artist)}</span></div></button>`:''}</div>
@@ -591,7 +608,7 @@ function render(){const m=$('#main'),s=S;renderSide();const v=view.name;
    <div class="actions" style="margin-top:14px"><button class="bigplay" id="npPlay" aria-label="Play or pause">${ic(A.el&&!A.el.paused?'pause':'play')}</button><button class="ib${t.liked?' on':''}" data-like="${t.id}" aria-label="Like">${ic(t.liked?'heart':'heartO')}</button><button class="ib" data-more="${t.id}" aria-label="More">${ic('more')}</button></div>
    <div class="tools"><label class="f">Visualizer<select id="npVis"><option value="bars">Bars</option><option value="wave">Wave</option><option value="circle">Circle</option><option value="off">Off</option></select></label><label class="f">Speed<select id="npSpeed">${[.5,.75,1,1.25,1.5,2].map(x=>`<option value="${x}">${x}×</option>`).join('')}</select></label><label class="f">Sleep timer<select id="npSleep"><option value="">Off</option><option value="15">15 minutes</option><option value="30">30 minutes</option><option value="60">1 hour</option><option value="end">End of this song</option></select></label></div>
    <div class="tools"><label class="f">Bass <span class="v" id="vb">${s.settings.bass} dB</span><input type="range" min="-12" max="12" value="${s.settings.bass}" data-eq="bass"></label><label class="f">Mids <span class="v" id="vm">${s.settings.mid} dB</span><input type="range" min="-12" max="12" value="${s.settings.mid}" data-eq="mid"></label><label class="f">Treble <span class="v" id="vt">${s.settings.treble} dB</span><input type="range" min="-12" max="12" value="${s.settings.treble}" data-eq="treble"></label></div>
-   ${t.lyrics?`<h2>Lyrics</h2><div class="glass" style="padding:18px;white-space:pre-wrap;font-size:17px;line-height:1.7;max-height:420px;overflow:auto">${esc(t.lyrics)}</div>`:''}
+   ${t.lyrics?`<h2>Lyrics</h2><button class="card" data-go="lyrics" style="width:100%;background:var(--lbg);border:0;color:#fff;padding:20px"><b style="font-size:22px;white-space:normal;line-height:1.3">${esc(parseLyrics(t.lyrics).lines.filter(l=>l.text).slice(0,3).map(l=>l.text).join(' / '))}</b><small style="color:rgba(255,255,255,.8)">Show full lyrics ${parseLyrics(t.lyrics).synced?'· synced':''}</small></button>`:''}
    <h2>Up next</h2>${up.length?songRows(up):'<p class="sub">Nothing queued. Waveform will stop after this song unless repeat is on.</p>'}</div></div>`:`<div class="empty"><h3>Nothing playing</h3><p class="sub">Pick a song from your library.</p><button class="btn pri" data-go="songs">Go to songs</button></div>`;
   if(t){$('#npPlay').onclick=toggle;$('#npVis').value=s.settings.vis;$('#npVis').onchange=e=>{setS('vis',e.target.value)};$('#npSpeed').value=String(s.settings.speed||1);$('#npSpeed').onchange=e=>setS('speed',+e.target.value);$('#npSleep').value=sleepAfter?'end':(sleepT?'':'');$('#npSleep').onchange=e=>setSleep(e.target.value);
    $$('[data-eq]').forEach(r=>r.oninput=()=>{setS(r.dataset.eq,+r.value);$('#v'+r.dataset.eq[0]).textContent=r.value+' dB'});
@@ -601,6 +618,7 @@ function render(){const m=$('#main'),s=S;renderSide();const v=view.name;
  else if(v=='admin')renderAdmin(m);
  else if(v=='shared')renderShared(m);
  else if(v=='search')renderSearch(m);
+ else if(v=='lyrics')renderLyrics(m);
  hydrateArt(m);markRows();}
 let upCtx=null;
 function setSleep(v){clearTimeout(sleepT);sleepT=null;sleepAfter=false;if(!v)return toast('Sleep timer off');if(v=='end'){sleepAfter=true;return toast('Stopping after this song')}sleepT=setTimeout(()=>{A.el&&A.el.pause();toast('Sleep timer: goodnight 🌙')},v*60000);toast(`Stopping in ${v} minutes`)}
@@ -629,7 +647,7 @@ async function songForm(t,o={}){let cov=t.cover;const r=await modal(`<h2 style="
  <label class="f">Title<input type="text" id="et" value="${esc(t.title)}" maxlength="120" required></label>
  <label class="f">Author <span class="v">required</span><input type="text" id="ea" value="${esc(t.artist=='Unknown artist'?'':t.artist)}" maxlength="120" placeholder="Who made this song?"></label>
  <label class="f">Album <span class="v">optional</span><input type="text" id="eal" value="${esc(t.album||'')}" maxlength="120"></label>
- <label class="f">Lyrics <span class="v">optional</span><textarea id="ely" rows="6" maxlength="20000" placeholder="Paste the lyrics here">${esc(t.lyrics||'')}</textarea></label>
+ <label class="f">Lyrics <span class="v">optional</span><textarea id="ely" rows="6" maxlength="20000" placeholder="Paste the lyrics here. Tip: lines starting with [01:23.45] times will light up in sync.">${esc(t.lyrics||'')}</textarea></label>
  <p class="err" id="eer"></p>
  <div class="actions"><button class="btn pri">${esc(o.ok||'Save')}</button><button type="button" class="btn" data-close>${esc(o.cancel||'Cancel')}</button>${o.extra||''}</div></form>`,b=>{
   const show=async()=>{b.querySelector('#ecv').innerHTML=cov?`<div class="art" style="width:90px;height:90px"><img alt="" src="${await blobURL(cov)}"></div>`:`<div class="art" style="width:90px;height:90px;font-size:36px;--g:${genGrad(t.title)}">${esc((t.title||'♪')[0].toUpperCase())}</div>`;b.querySelector('#ecr').hidden=!cov};show();
@@ -644,12 +662,13 @@ async function editPlaylist(p){const r=await modal(`<h2 style="margin:0">Edit pl
 $('#newPl').onclick=async()=>{const n=await ask('New playlist','Name',`My playlist #${S.playlists.length+1}`,'Create');if(!n)return;const p={id:uid(),name:n,desc:'',cover:null,ids:[]};S.playlists.push(p);save();go('pl~'+p.id)};
 
 /* ---------- player bar ---------- */
-function renderCur(){const t=cur();$('#cur').innerHTML=t?`<div data-go="np" title="Now playing">${artHTML(t.title,t.cover)}</div><div class="meta"><b>${esc(t.title)}</b><span>${esc(t.artist)}</span></div><button class="ib${t.liked?' on':''}" data-like2="${t.id}" aria-label="Like">${ic(t.liked?'heart':'heartO')}</button>`:'<span class="sub">Nothing playing</span>';hydrateArt($('#cur'));$('#tEnd').textContent=fmt(t?.dur)}
+function renderCur(){const t=cur();$('#bLyr').classList.toggle('on',view.name=='lyrics');$('#bLyr').style.opacity=t?.lyrics?1:.4;setLyrColor(t);$('#cur').innerHTML=t?`<div data-go="np" title="Now playing">${artHTML(t.title,t.cover)}</div><div class="meta"><b>${esc(t.title)}</b><span>${esc(t.artist)}</span></div><button class="ib${t.liked?' on':''}" data-like2="${t.id}" aria-label="Like">${ic(t.liked?'heart':'heartO')}</button>`:'<span class="sub">Nothing playing</span>';hydrateArt($('#cur'));$('#tEnd').textContent=fmt(t?.dur)}
 $('#cur').addEventListener('click',e=>{const b=e.target.closest('[data-like2]');if(b){const t=T(b.dataset.like2);t.liked=!t.liked;save();renderCur();if(['liked','np','home','songs','pl'].includes(view.name))render()}});
 function setBtns(){$('#bShuf').classList.toggle('on',S.last.shuffle);$('#bRep').classList.toggle('on',S.last.repeat!='off');$('#bRep').innerHTML=ic('rep')+(S.last.repeat=='one'?'<b style="position:absolute;font-size:10px;margin:0 0 -16px 16px">1</b>':'');$('#bRep').style.position='relative';$('#bRep').setAttribute('aria-label','Repeat: '+S.last.repeat)}
 $('#bPlay').onclick=toggle;$('#bNext').onclick=()=>next();$('#bPrev').onclick=prev;
 $('#bShuf').onclick=()=>{S.last.shuffle=!S.last.shuffle;if(S.last.shuffle&&P.idx>=0){const rest=P.queue.slice(P.idx+1);shuffleArr(rest);P.queue=[...P.queue.slice(0,P.idx+1),...rest]}setBtns();save();toast(S.last.shuffle?'Shuffle on':'Shuffle off');if(view.name=='np')render()};
 $('#bRep').onclick=()=>{S.last.repeat={off:'all',all:'one',one:'off'}[S.last.repeat];setBtns();save();toast({off:'Repeat off',all:'Repeating everything',one:'Repeating this song'}[S.last.repeat])};
+$('#bLyr').onclick=()=>go(view.name=='lyrics'?'np':'lyrics');
 $('#bQueue').onclick=()=>go(view.name=='np'?'home':'np');
 $('#vol').oninput=e=>{ensureAudioElOnly();A.el.volume=+e.target.value;A.el.muted=false;$('#bMute').innerHTML=ic(A.el.volume?'vol':'mute');S.last.vol=A.el.volume;save()};
 $('#bMute').onclick=()=>{ensureAudioElOnly();A.el.muted=!A.el.muted;$('#bMute').innerHTML=ic(A.el.muted?'mute':'vol')};
@@ -833,6 +852,50 @@ async function flushPending(c,me){if(flushing||!S?.pendingShare?.length||!naviga
  try{for(const id of [...S.pendingShare]){if(!S.tracks.some(t=>t.id==id)){S.pendingShare=S.pendingShare.filter(x=>x!=id);continue}try{await uploadOne(c,me,id);S.pendingShare=S.pendingShare.filter(x=>x!=id);S.shareErr=null;done++}catch(e){console.warn(e);S.shareErr=whyFailed(e);break}}}finally{flushing=false;save()}
  if(done)toast(`Uploaded ${done} waiting song${done==1?'':'s'}`);return done}
 addEventListener('online',async()=>{if(!S?.pendingShare?.length||window.claude)return;try{const c=await sb(),me=await goOnline(c);if(await flushPending(c,me)&&view.name=='shared')render()}catch{}});
+
+/* ---------- lyrics view ----------
+   Lyrics can be plain text, or "synced" with times like [01:23.45] at the start of lines (LRC format).
+   Synced lines light up as the song plays; click a line to jump there. */
+function parseLyrics(txt){const lines=[];let synced=false;
+ for(const raw of String(txt||'').split(/\r?\n/)){const tags=[...raw.matchAll(/\[(\d{1,2}):(\d{1,2}(?:[.:]\d{1,3})?)\]/g)];const text=raw.replace(/\[[^\]]*\]/g,'').trim();
+  if(tags.length){synced=true;for(const g of tags)lines.push({t:+g[1]*60+parseFloat(g[2].replace(':','.')),text})}else if(!/^\[[a-z]+:/i.test(raw))lines.push({t:null,text:raw.trim()})}
+ if(synced)return{synced,lines:lines.filter(l=>l.t!=null).sort((a,b)=>a.t-b.t)};return{synced,lines}}
+async function setLyrColor(t){let c;if(t?.cover){const u=await blobURL(t.cover);if(u){const i=await sampleImage(u);if(i.accent){const [r,g,b]=hex2rgb(i.accent);c=`rgb(${r*.62|0},${g*.62|0},${b*.62|0})`}}}
+ if(!c&&t)c=`hsl(${hashHue(t.title)} 55% 36%)`;document.documentElement.style.setProperty('--lbg',c||'#3a1650')}
+let lyrRaf=0,lyrIdx=-1,lyrHold=0;
+function stopLyr(){cancelAnimationFrame(lyrRaf);lyrRaf=0;lyrIdx=-1}
+function renderLyrics(m){const t=cur();
+ if(!t||!t.lyrics){m.innerHTML=`<div class="lyrwrap"><h1 style="color:#fff">${t?'No lyrics for this song yet':'Nothing playing'}</h1><p style="opacity:.85;font-size:18px">${t&&!t.remote?'Add them with ⋮ → Edit song info. Paste plain lyrics, or synced ones with times like [01:23.45] at the start of each line.':''}</p>${t&&!t.remote?'<button class="btn" id="lyEdit" style="background:#fff;color:#111">Add lyrics</button>':''}</div>`;$('#lyEdit')&&($('#lyEdit').onclick=()=>editSong(t).then(()=>{if(view.name=='lyrics')render()}));return}
+ const L=parseLyrics(t.lyrics);m.classList.add(L.synced?'synced':'plain');
+ m.innerHTML=`<div class="lyrwrap"><div class="lyrtop">${artHTML(t.title,t.cover)}<div class="meta"><b>${esc(t.title)}</b><span>${esc(t.artist)}</span></div>${!t.remote?`<button class="btn" id="lySync">${L.synced?'Re-sync':'Sync to the song'}</button><button class="btn" id="lyEdit">Edit</button>`:''}</div>
+  <div id="lyLines">${L.lines.map((l,i)=>l.text?`<p class="ln" data-i="${i}">${esc(l.text)}</p>`:'<p class="ln gap"></p>').join('')}</div>
+  ${L.synced?'':'<p class="lyrnote">These lyrics aren\'t synced. Use “Sync to the song” to make them light up as it plays.</p>'}
+  <button class="lyrback hidden" id="lyBack">Back to current line</button></div>`;
+ hydrateArt(m);
+ $('#lyEdit')&&($('#lyEdit').onclick=()=>editSong(t).then(()=>{if(view.name=='lyrics')render()}));
+ $('#lySync')&&($('#lySync').onclick=()=>syncLyrics(t));
+ if(!L.synced)return;
+ $('#lyLines').onclick=e=>{const p=e.target.closest('p.ln[data-i]');if(!p||!A.el)return;A.el.currentTime=L.lines[p.dataset.i].t+.01;lyrHold=0;if(A.el.paused)toggle()};
+ m.onwheel=m.ontouchmove=()=>{lyrHold=Date.now();$('#lyBack').classList.remove('hidden')};
+ $('#lyBack').onclick=()=>{lyrHold=0;lyrIdx=-1;$('#lyBack').classList.add('hidden')};
+ stopLyr();const ps=[...m.querySelectorAll('#lyLines p.ln')];
+ const tick=()=>{if(view.name!='lyrics')return;const now=(A.el?A.el.currentTime:0)+.15;let k=-1;for(let i=0;i<L.lines.length;i++)if(L.lines[i].t<=now)k=i;
+  if(k!=lyrIdx){lyrIdx=k;ps.forEach((p,i)=>{p.classList.toggle('on',i==k);p.classList.toggle('past',i<k)});
+   if(Date.now()-lyrHold>4000&&k>=0){const p=ps[k],r=p.getBoundingClientRect(),mr=m.getBoundingClientRect();m.scrollTo({top:m.scrollTop+r.top-mr.top-mr.height*.35,behavior:matchMedia('(prefers-reduced-motion:reduce)').matches?'auto':'smooth'});$('#lyBack').classList.add('hidden')}}
+  lyrRaf=requestAnimationFrame(tick)};tick()}
+// Tap-along syncing: play the song and press the button (or Space) as each line starts.
+async function syncLyrics(t){const L=parseLyrics(t.lyrics),lines=L.lines.map(l=>l.text).filter(Boolean);if(!lines.length)return;
+ if(cur()!=t||!A.el)return toast('Play this song first');
+ let i=0;const stamps=[];
+ const done=await modal(`<h2 style="margin:0">Sync lyrics</h2><p class="sub" style="margin:0">The song restarts. Press <b>Next line</b> (or Space) right as each line starts.</p><div class="glass" style="padding:16px;min-height:90px"><p class="note" style="margin:0">Next up</p><p id="syNow" style="font-size:22px;font-weight:700;margin:4px 0 0">${esc(lines[0])}</p></div><p class="note" id="syN" style="margin:0">0 of ${lines.length}</p><div class="actions"><button class="btn pri" id="syGo">Next line</button><button class="btn" id="syUndo">Undo</button><button class="btn" data-close>Cancel</button></div>`,b=>{
+  ensureAudio();A.el.currentTime=0;A.el.play().catch(()=>{});
+  const upd=()=>{b.querySelector('#syNow').textContent=lines[i]||'All done!';b.querySelector('#syN').textContent=`${i} of ${lines.length}`};
+  const next=()=>{if(i>=lines.length)return;stamps[i]=A.el.currentTime;i++;upd();if(i>=lines.length)setTimeout(()=>closeModal('done'),400)};
+  b.querySelector('#syGo').onclick=next;b.querySelector('#syUndo').onclick=()=>{if(i>0){i--;upd()}};
+  b.onkeydown=e=>{if(e.code=='Space'){e.preventDefault();next()}}});
+ if(done!='done')return;
+ const f=s=>`[${String(Math.floor(s/60)).padStart(2,'0')}:${(s%60).toFixed(2).padStart(5,'0')}]`;
+ t.lyrics=lines.map((l,k)=>f(stamps[k])+l).join('\n');save();toast('Lyrics synced!');render()}
 
 /* ---------- search bar on top ---------- */
 let gqT;
