@@ -635,7 +635,7 @@ $('#main').addEventListener('click',async e=>{
   playList(list,list.indexOf(row.dataset.id))}});
 $('#main').addEventListener('contextmenu',e=>{const row=e.target.closest('.row');if(row){e.preventDefault();songMenu(row.dataset.id,e.clientX,e.clientY)}});
 function songMenu(id,x,y){const t=T(id);
- if(t?.remote){const it=[['Play next',()=>{if(P.idx<0)return playList([id]);P.queue.splice(P.idx+1,0,id);toast('Playing next')}],['Add to queue',()=>{if(P.idx<0)return playList([id]);P.queue.push(id);toast('Added to queue')}],['Save to my library',()=>saveRemote(t)]];if(canEdit(t))it.push(['Edit song info and lyrics…',()=>editShared(t)]);else it.push(["Edit (only who shared it can)",()=>toast(`Only ${t.by} or an admin can edit this. Use Save to my library to edit your own copy.`)]);return menu(x,y,it)}
+ if(t?.remote){const it=[['Play next',()=>{if(P.idx<0)return playList([id]);P.queue.splice(P.idx+1,0,id);toast('Playing next')}],['Add to queue',()=>{if(P.idx<0)return playList([id]);P.queue.push(id);toast('Added to queue')}],['Save to my library',()=>saveRemote(t)]];if(canEdit(t))it.push(['Edit song info and lyrics…',()=>editShared(t)]);else it.push(['Add or edit lyrics…',()=>editSharedLyrics(t)]);return menu(x,y,it)}
  const items=[['Play next',()=>{if(P.idx<0)return playList([id]);P.queue.splice(P.idx+1,0,id);toast('Playing next')}],['Add to queue',()=>{if(P.idx<0)return playList([id]);P.queue.push(id);toast('Added to queue')}],['Add to playlist…',()=>addToPl(id)],['Edit song info…',()=>editSong(t)]];
  if(view.name=='pl')items.push(['Remove from this playlist',()=>{plCtx.ids=plCtx.ids.filter(x=>x!=id);save();render()}]);
  items.push(['Delete from library…',async()=>{if(await confirmBox('Delete song?',`"${t.title}" will be removed from this computer and all playlists.`)){S.tracks=S.tracks.filter(x=>x!=t);S.playlists.forEach(p=>p.ids=p.ids.filter(x=>x!=id));S.recent=S.recent.filter(x=>x!=id);await dbDel('blobs',U+':a:'+id);if(t.cover)await dbDel('blobs',U+':'+t.cover);save();renderAll()}}]);menu(x,y,items)}
@@ -792,15 +792,22 @@ let SB=null,sbFor=null,MEID=null,MOD=false;
 const canEdit=t=>t.owner==MEID||MOD;
 async function saveRemote(t){try{const c=await sb();const blob=await remoteBlob(t),buf=await blob.arrayBuffer(),info=await decodeInfo(buf.slice(0)),id=uid();await putBlob('a:'+id,buf,blob.type||'audio/mpeg');let cover=null;if(t.coverPath){const {data:cb}=await c.storage.from('songs').download(t.coverPath);if(cb){cover='img:'+uid();await putBlob(cover,await cb.arrayBuffer(),cb.type)}}S.tracks.push({id,title:t.title,artist:t.artist,album:t.album,lyrics:t.lyrics||'',dur:info.dur,peaks:info.peaks,added:Date.now(),plays:0,liked:false,cover});await saveNow();toast(`${t.title} saved to your library`);return true}catch{toast("Couldn't save that song");return false}}
 // Edit a song you shared: the change is saved online, for everyone.
-async function pushShared(t){try{const c=await sb();const {data,error}=await c.from('shared_songs').update({title:t.title,artist:t.artist,album:t.album||null,lyrics:t.lyrics||null}).eq('id',t.rid).select();if(error||!data?.length)throw error||new Error('not allowed');toast('Saved for everyone');return true}catch(e){toast("Couldn't save it online. The admin needs to run the latest Supabase SQL.");console.warn(e);return false}}
+async function pushShared(t){try{const c=await sb();const {data,error}=await c.from('shared_songs').update({title:t.title,artist:t.artist,album:t.album||null,lyrics:t.lyrics||null}).eq('id',t.rid).select();
+ if(!error&&data?.length){toast('Saved for everyone');return true}
+ const r=await c.rpc('set_shared_lyrics',{song:t.rid,new_lyrics:t.lyrics||null});if(r.error)throw r.error;toast('Lyrics saved for everyone');return true}
+ catch(e){console.warn(e);toast("Couldn't save it online. The admin needs to run the lyrics SQL in Supabase.");return false}}
+async function editSharedLyrics(t){const r=await modal(`<h2 style="margin:0">Lyrics for “${esc(t.title)}”</h2><p class="sub" style="margin:0">Shared by ${esc(t.by)}. Everyone will see these.</p><textarea id="sly" rows="12" maxlength="20000" placeholder="Paste lyrics. Lines starting with [01:23.45] times light up in sync.">${esc(t.lyrics||'')}</textarea><div class="actions"><button class="btn pri" id="slyGo">Save for everyone</button><button class="btn" data-close>Cancel</button></div>`,b=>b.querySelector('#slyGo').onclick=()=>closeModal(b.querySelector('#sly').value.trim()));
+ if(r==null)return;t.lyrics=r;await pushShared(t);renderCur();render()}
 // If you shared this song, keep the shared copy's info and lyrics the same as yours.
-async function syncSharedCopy(t,oldKey){if(window.claude||!navigator.onLine)return;let rid=t.sharedRid;
- if(!rid){const k=oldKey||(t.title+'|'+t.artist).toLowerCase();const m=[...REMOTE.values()].find(r=>r.owner==MEID&&MEID&&(r.title+'|'+r.artist).toLowerCase()==k);if(m)rid=t.sharedRid=m.rid}
- if(!rid)return;if(await pushShared({...t,rid}))save()}
+async function syncSharedCopy(t,oldKey){if(window.claude||!navigator.onLine)return;try{let rid=t.sharedRid;
+ if(!rid){const c=await sb();if(!MEID)await goOnline(c);const k=oldKey||(t.title+'|'+t.artist).toLowerCase();let pool=[...REMOTE.values()];
+  if(!pool.length){const {data}=await c.from('shared_songs').select('*').order('created_at',{ascending:false});pool=(data||[]).map(r=>({rid:r.id,owner:r.owner,title:r.title,artist:r.artist||''}))}
+  const m=pool.find(r=>(r.title+'|'+r.artist).toLowerCase()==k);if(m){rid=m.rid;if(m.owner==MEID)t.sharedRid=rid}}
+ if(!rid)return;if(await pushShared({...t,rid}))save()}catch(e){console.warn(e)}}
 async function editShared(t){const r=await songForm(t,{heading:'Edit your shared song',noCover:true});if(r){await pushShared(t);renderCur();render()}}
 function loadScript(src){return new Promise((res,rej)=>{const sc=document.createElement('script');sc.src=src;sc.onload=res;sc.onerror=rej;document.head.append(sc)})}
 async function sb(){if(SB&&sbFor==U)return SB;if(!window.supabase)await loadScript('https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.4/dist/umd/supabase.min.js');
- SB=window.supabase.createClient(SUPABASE_URL,SUPABASE_KEY,{auth:{persistSession:true,autoRefreshToken:true,storageKey:'wf-online-'+U}});sbFor=U;return SB}
+ MEID=null;MOD=false;REMOTE.clear();SB=window.supabase.createClient(SUPABASE_URL,SUPABASE_KEY,{auth:{persistSession:true,autoRefreshToken:true,storageKey:'wf-online-'+U}});sbFor=U;return SB}
 async function remoteBlob(t){const c=await sb();const {data,error}=await c.storage.from('songs').download(t.path);if(error)throw error;return data}
 const extOf=type=>({'audio/mpeg':'mp3','audio/mp3':'mp3','audio/wav':'wav','audio/x-wav':'wav','audio/ogg':'ogg','audio/flac':'flac','audio/mp4':'m4a','audio/x-m4a':'m4a','audio/aac':'aac','audio/webm':'webm','image/jpeg':'jpg','image/png':'png','image/gif':'gif','image/webp':'webp'}[type]||'bin');
 async function renderShared(m){
@@ -876,15 +883,16 @@ async function setLyrColor(t){let c;if(t?.cover){const u=await blobURL(t.cover);
 let lyrRaf=0,lyrIdx=-1,lyrHold=0;
 function stopLyr(){cancelAnimationFrame(lyrRaf);lyrRaf=0;lyrIdx=-1}
 function renderLyrics(m){const t=cur();
- if(!t||!t.lyrics){m.innerHTML=`<div class="lyrwrap"><h1 style="color:#fff">${t?'No lyrics for this song yet':'Nothing playing'}</h1><p style="opacity:.85;font-size:18px">${t&&(!t.remote||canEdit(t))?'Add them with ⋮ → Edit song info. Paste plain lyrics, or synced ones with times like [01:23.45] at the start of each line.':''}</p>${t&&(!t.remote||canEdit(t))?'<button class="btn" id="lyEdit" style="background:#fff;color:#111">Add lyrics</button>':''}</div>`;$('#lyEdit')&&($('#lyEdit').onclick=()=>(t.remote?editShared(t):editSong(t)).then(()=>{if(view.name=='lyrics')render()}));return}
+ if(!t||!t.lyrics){m.innerHTML=`<div class="lyrwrap"><h1 style="color:#fff">${t?'No lyrics for this song yet':'Nothing playing'}</h1><p style="opacity:.85;font-size:18px">${t&&(!t.remote||canEdit(t))?'Add them with ⋮ → Edit song info. Paste plain lyrics, or synced ones with times like [01:23.45] at the start of each line.':''}</p>${t&&t.remote&&!canEdit(t)?'<button class="btn" id="lyAdd" style="background:#fff;color:#111">Add lyrics for everyone</button>':''}${t&&(!t.remote||canEdit(t))?'<button class="btn" id="lyEdit" style="background:#fff;color:#111">Add lyrics</button>':''}</div>`;$('#lyEdit')&&($('#lyEdit').onclick=()=>(t.remote?editShared(t):editSong(t)).then(()=>{if(view.name=='lyrics')render()}));$('#lyAdd')&&($('#lyAdd').onclick=()=>editSharedLyrics(t));return}
  const L=parseLyrics(t.lyrics);m.classList.add(L.synced?'synced':'plain');
- m.innerHTML=`<div class="lyrwrap"><div class="lyrtop">${artHTML(t.title,t.cover)}<div class="meta"><b>${esc(t.title)}</b><span>${esc(t.artist)}</span></div>${!t.remote||canEdit(t)?`<button class="btn" id="lySync">${L.synced?'Re-sync':'Sync to the song'}</button><button class="btn" id="lyEdit">Edit</button>`:''}</div>
+ m.innerHTML=`<div class="lyrwrap"><div class="lyrtop">${artHTML(t.title,t.cover)}<div class="meta"><b>${esc(t.title)}</b><span>${esc(t.artist)}</span></div>${t.remote&&!canEdit(t)?'<button class="btn" id="lyAdd">Edit lyrics</button>':''}${!t.remote||canEdit(t)?`<button class="btn" id="lySync">${L.synced?'Re-sync':'Sync to the song'}</button><button class="btn" id="lyEdit">Edit</button>`:''}</div>
   <div id="lyLines">${L.lines.map((l,i)=>l.text?`<p class="ln" data-i="${i}">${esc(l.text)}</p>`:'<p class="ln gap"></p>').join('')}</div>
   ${L.synced?'':'<p class="lyrnote">These lyrics aren\'t synced. Use “Sync to the song” to make them light up as it plays.</p>'}
   <button class="lyrback hidden" id="lyBack">Back to current line</button></div>`;
  hydrateArt(m);
  $('#lyEdit')&&($('#lyEdit').onclick=()=>(t.remote?editShared(t):editSong(t)).then(()=>{if(view.name=='lyrics')render()}));
  $('#lySync')&&($('#lySync').onclick=()=>syncLyrics(t));
+ $('#lyAdd')&&($('#lyAdd').onclick=()=>editSharedLyrics(t));
  if(!L.synced)return;
  $('#lyLines').onclick=e=>{const p=e.target.closest('p.ln[data-i]');if(!p||!A.el)return;A.el.currentTime=L.lines[p.dataset.i].t+.01;lyrHold=0;if(A.el.paused)toggle()};
  m.onwheel=m.ontouchmove=()=>{lyrHold=Date.now();$('#lyBack').classList.remove('hidden')};
