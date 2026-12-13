@@ -251,6 +251,7 @@ textarea.code{font-family:ui-monospace,Consolas,monospace;font-size:14px;min-hei
   <p class="err" id="aErr" role="alert"></p>
   <button class="btn pri" id="aGo">Sign in</button>
   <button type="button" class="linkbtn" id="aForgot">Forgot password?</button>
+  <button type="button" class="linkbtn" id="aImport">Import an account from a file</button>
   <p class="note" style="margin:0;text-align:center">Everything stays on this computer, encrypted with your password.</p>
  </form>
 </div>
@@ -293,6 +294,7 @@ textarea.code{font-family:ui-monospace,Consolas,monospace;font-size:14px;min-hei
 <div id="drop" class="hidden">Drop songs to add them</div>
 <input type="file" id="fileSongs" accept="audio/*" multiple hidden>
 <input type="file" id="fileImg" accept="image/*" hidden>
+<input type="file" id="fileAcct" accept=".waveform" hidden>
 <input type="file" id="fileRestore" accept=".json,application/json" hidden>
 
 <script>
@@ -717,6 +719,7 @@ let desktop=null;
 async function renderAccount(m){const rec=await dbGet('users',U);const est=navigator.storage?.estimate?await navigator.storage.estimate().catch(()=>null):null;
  m.innerHTML=`<div class="phead"><div id="avBox">${artHTML(S.name,S.avatar).replace('class="art"','class="art" style="border-radius:50%"')}</div><div class="meta"><span class="sub">Your account</span><h1>${esc(S.name)}</h1><div class="actions"><button class="btn pri" id="avUp">${S.avatar?'Change profile picture':'Add a profile picture'}</button>${S.avatar?'<button class="btn" id="avRm">Remove</button>':''}</div></div></div><p class="sub" style="margin:0 0 22px">Account made ${new Date(rec.created).toLocaleDateString()} · ${S.tracks.length} songs · ${S.playlists.length} playlists${est?` · about ${Math.round(est.usage/1e6)} MB used on this computer`:''}</p>
  <section class="sec glass" id="deskSec" hidden><h2>Desktop app</h2><p class="sub">Install Waveform so it opens in its own window, like any other app.</p><button class="btn pri" id="deskBtn">Install Waveform</button></section>
+ <section class="sec glass"><h2>Export everything</h2><p class="sub">One file with your whole account: songs, covers, lyrics, playlists, likes and look. It stays locked with your password. Use it to move Waveform to another computer or app, or as a full backup. Import it from the sign-in screen.</p><button class="btn pri" id="exAll">Export everything</button></section>
  <section class="sec glass"><h2>Backup</h2><p class="sub">Saves your playlists, likes, song info and look to a file. Song audio isn't included, since it's too big. Restoring matches playlists to songs already in this account.</p><div class="actions"><button class="btn pri" id="bkSave">Save backup file</button><button class="btn" id="bkCopy">Copy backup text</button><button class="btn" id="bkLoad">Restore from file</button></div></section>
  <section class="sec glass"><h2>Password and recovery</h2><p class="sub">Your data is encrypted with your password. Nobody, not even Waveform, can reset it without your recovery code.</p><div class="actions"><button class="btn" id="chPw">Change password</button><button class="btn" id="newCode">Make a new recovery code</button></div></section>
  <section class="sec glass"><h2>Keyboard shortcuts</h2><p class="sub" style="margin:0">Space: play or pause · ← →: skip 5 seconds · Shift + ← →: previous or next song · L: like · /: search</p></section>
@@ -728,6 +731,7 @@ async function renderAccount(m){const rec=await dbGet('users',U);const est=navig
  $('#bkSave').onclick=async()=>{const data=backupJSON();const fn=`waveform-${S.name}-backup.json`;if(!window.claude){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([data],{type:'application/json'}));a.download=fn;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),4000);return toast('Backup saved')}try{const dl=await claude.use('downloads');if(!dl)throw 0;await dl.save({filename:fn,data});toast('Backup saved')}catch{copyText(data,'Saving files isn\'t available here, so the backup was copied instead. Paste it into a text file to keep it.')}};
  $('#bkCopy').onclick=()=>copyText(backupJSON(),'Backup copied. Paste it into a text file to keep it.');
  $('#bkLoad').onclick=()=>$('#fileRestore').click();
+ $('#exAll').onclick=exportAccount;
  $('#chPw').onclick=changePw;$('#newCode').onclick=regenCode;
  $('#delAcc').onclick=async()=>{const n=await ask('Delete account?',`This erases ${S.name}'s songs, playlists and settings from this computer for good. Type the username to confirm.`,'','Delete forever');if(n==null)return;if(n.toLowerCase()!=U)return toast('Name didn\'t match, nothing deleted');const keys=(await dbKeys('blobs')).filter(k=>k.startsWith(U+':'));for(const k of keys)await dbDel('blobs',k);await dbDel('users',U);SYS.locked=SYS.locked.filter(x=>x!=U);if(SYS.admin==U)SYS.admin=null;await saveSys();await loadSys();K=null;S=null;toast('Account deleted');logoutQuiet()};
  if(installEvt){$('#deskSec').hidden=false;$('#deskBtn').onclick=async()=>{installEvt.prompt();const r=await installEvt.userChoice;if(r.outcome=='accepted'){installEvt=null;$('#deskSec').hidden=true}}}
@@ -936,6 +940,35 @@ function renderSearch(m){const q=$('#gq').value.trim().toLowerCase();
   ${shared.length?`<h2>Shared by friends</h2><div class="list">${shared.map((t,i)=>`<div class="row" data-id="${esc(t.id)}" style="grid-template-columns:32px 44px minmax(0,1fr) minmax(0,.8fr) 56px"><span class="n">${i+1}</span>${artHTML(t.title,t.cover)}<div style="display:grid;overflow:hidden"><span class="t">${esc(t.title)}</span><span class="a">${esc(t.artist)}</span></div><span class="al">Shared by ${esc(t.by)}</span><span class="d">${fmt(t.dur)}</span></div>`).join('')}</div>`:''}
   <div class="actions" style="margin-top:22px"><button class="btn" id="srShared">Search people and songs in Shared</button></div>`;
  $('#srShared').onclick=()=>{view={name:'shared',sq:q};history.replaceState(null,'','#shared');render()}}
+
+/* ---------- export / import a whole account ----------
+   The file holds the account exactly as stored: everything stays encrypted with the password. */
+const b64=u=>{u=new Uint8Array(u);let s='';for(let i=0;i<u.length;i+=32768)s+=String.fromCharCode(...u.subarray(i,i+32768));return btoa(s)};
+const unb64=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
+const packW=w=>({salt:b64(w.salt),iv:b64(w.iv),data:b64(w.data)}),unpackW=w=>({salt:unb64(w.salt),iv:unb64(w.iv),data:unb64(w.data).buffer});
+async function exportAccount(){await saveNow();const rec=await dbGet('users',U),keys=(await dbKeys('blobs')).filter(k=>k.startsWith(U+':'));
+ modal(`<h2 style="margin:0">Packing your account</h2><div class="busy"><div class="spin"></div><span id="exMsg">0 of ${keys.length}</span></div>`);
+ const parts=[],entries=[];let total=0;
+ for(let i=0;i<keys.length;i++){const r=await dbGet('blobs',keys[i]);const d=new Uint8Array(r.data);entries.push({k:keys[i].slice(U.length+1),type:r.type||'',iv:b64(r.iv),size:d.byteLength});parts.push(d);total+=d.byteLength;const m=$('#exMsg');if(m)m.textContent=`${i+1} of ${keys.length}`}
+ const head=enc.encode(JSON.stringify({waveform:2,name:rec.name,created:rec.created,wp:packW(rec.wp),wr:packW(rec.wr),avatar:null,entries}));
+ const len=new Uint8Array(4);new DataView(len.buffer).setUint32(0,head.byteLength);
+ const blob=new Blob([enc.encode('WAVEFORM2\n'),len,head,...parts],{type:'application/octet-stream'}),fn=`${rec.name}.waveform`;closeModal();
+ if(!window.claude){const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=fn;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),60000);return toast(`Exported ${Math.round(total/1e6)} MB`)}
+ try{const dl=await claude.use('downloads');if(!dl)throw 0;await dl.save({filename:fn,data:blob});toast('Exported')}catch{toast("Saving files isn't available in this view. Use the Waveform website to export.")}}
+async function importAccount(file){const err=$('#aErr');err.textContent='';try{
+ const magic=dec.decode(await file.slice(0,10).arrayBuffer());if(magic!='WAVEFORM2\n')throw new Error('not a Waveform export file');
+ const hl=new DataView(await file.slice(10,14).arrayBuffer()).getUint32(0);const h=JSON.parse(dec.decode(await file.slice(14,14+hl).arrayBuffer()));
+ let key=h.name.toLowerCase(),name=h.name;
+ while(await dbGet('users',key)){const n=await ask('That username is taken here',`"${name}" already exists on this computer. Pick a different name for the imported account.`,name+'2','Import');if(!n)return;name=n;key=n.toLowerCase()}
+ if(hasUsers&&SYS.signups=='closed')throw new Error('the admin has turned off new accounts here');
+ modal(`<h2 style="margin:0">Importing ${esc(name)}</h2><div class="busy"><div class="spin"></div><span id="imMsg">0 of ${h.entries.length}</span></div>`);
+ let off=14+hl;for(let i=0;i<h.entries.length;i++){const e=h.entries[i];const data=await file.slice(off,off+e.size).arrayBuffer();off+=e.size;
+  if(e.k=='state'){await dbPut('blobs',key+':state',{iv:unb64(e.iv),data})}else await dbPut('blobs',key+':'+e.k,{iv:unb64(e.iv),data,type:e.type});const m=$('#imMsg');if(m)m.textContent=`${i+1} of ${h.entries.length}`}
+ await dbPut('users',key,{name,created:h.created||Date.now(),wp:unpackW(h.wp),wr:unpackW(h.wr)});closeModal();
+ await showWho();setMode('in');$('#aUser').value=name;$('#aPass').focus();toast(`Imported ${name}. Sign in with that account's password.`)}
+ catch(e){closeModal();err.textContent="Couldn't import: "+(e.message||'unreadable file')}}
+$('#aImport').onclick=()=>$('#fileAcct').click();
+$('#fileAcct').onchange=e=>{const f=e.target.files[0];e.target.value='';if(f)importAccount(f)};
 
 /* ---------- install as an app (outside Claude) ---------- */
 let installEvt=null;
