@@ -305,6 +305,8 @@ const FONTS = {
 const SUPABASE_URL = 'https://rhhtkhnpegtdkwtcvpav.supabase.co';
 const SUPABASE_KEY = 'sb_publishable_fxm3937s5fwFVtPXXWjlcA_lp2F1-Jd';
 const LOADING = ['untangling headphones…','asking the speakers nicely…','tuning the bass…','warming up the waveform…','counting the beats…','dusting off the vinyl…'];
+// Only these usernames get the Admin page (lowercase).
+const ADMINS = ['local', 'nextreply'];
 const SWATCHES = ['#ff4fd8','#7cf3ff','#ffd166','#ff5a5f','#8b5cf6','#3b82f6','#f97316','#ffffff'];
 /* ============================================================ */
 
@@ -724,7 +726,7 @@ async function regenCode(){if(!await confirmBox('Make a new recovery code?','You
    Admin can manage accounts but can NEVER open another account's music: that stays locked with its owner's password. */
 let SYS={signups:'open',invites:[],locked:[]},hasUsers=false;
 const saveSys=()=>dbPut('blobs','sys',SYS);
-const isAdmin=()=>!!U&&SYS.admin==U;
+const isAdmin=()=>!!U&&ADMINS.includes(U);
 const dev=()=>isAdmin()&&!!SYS.dev;
 async function loadSys(){SYS=await dbGet('blobs','sys')||{};SYS.signups??='open';SYS.invites??=[];SYS.locked??=[];SYS.samples??=true;
  if(!SYS.admin){const keys=await dbKeys('users');if(keys.length){const all=await tx('users','readonly',s=>s.getAll());let b=0;all.forEach((u,i)=>{if((u.created||0)<(all[b].created||0))b=i});SYS.admin=keys[b];await saveSys()}}}
@@ -734,7 +736,7 @@ async function renderAdmin(m){if(!isAdmin())return go('home');
  const users=keys.map((k,i)=>({k,...all[i]}));
  const est=navigator.storage?.estimate?await navigator.storage.estimate().catch(()=>null):null;
  m.innerHTML=`<div class="phead"><div class="art" style="--g:linear-gradient(135deg,var(--acc2),var(--acc))">${ic('crown').replace('<svg','<svg style="width:45%;fill:#fff"')}</div><div class="meta"><span class="sub">Admin</span><h1>${esc(SYS.title||'Admin')}</h1><span class="sub">You run Waveform on this computer. ${users.length} account${users.length==1?'':'s'} here.</span><div class="actions"><button class="btn" id="adTitle">Change my title</button></div></div></div>
- <section class="sec glass"><h2>Accounts</h2><p class="sub">Lock, delete or hand over admin. You can't see inside anyone's account: their music stays locked with their own password.</p><div class="list">${users.map(u=>`<div class="row" style="grid-template-columns:44px minmax(0,1fr) auto;cursor:default">${artHTML(u.name,null)}<div style="display:grid"><span class="t">${esc(u.name)}${u.k==SYS.admin?' · admin':''}${SYS.locked.includes(u.k)?' · locked':''}</span><span class="a">Joined ${new Date(u.created).toLocaleDateString()}${u.k==U?' · you':''}</span></div><div class="actions">${u.k==U?'':`<button class="btn" data-lock="${esc(u.k)}">${SYS.locked.includes(u.k)?'Unlock':'Lock'}</button><button class="btn" data-mkadmin="${esc(u.k)}">Make admin</button><button class="btn danger" data-del="${esc(u.k)}">Delete</button>`}</div></div>`).join('')}</div></section>
+ <section class="sec glass"><h2>Accounts</h2><p class="sub">Lock or delete accounts. Admins are set in the code (ADMINS list). You can't see inside anyone's account: their music stays locked with their own password.</p><div class="list">${users.map(u=>`<div class="row" style="grid-template-columns:44px minmax(0,1fr) auto;cursor:default">${artHTML(u.name,null)}<div style="display:grid"><span class="t">${esc(u.name)}${ADMINS.includes(u.k)?' · admin':''}${SYS.locked.includes(u.k)?' · locked':''}</span><span class="a">Joined ${new Date(u.created).toLocaleDateString()}${u.k==U?' · you':''}</span></div><div class="actions">${u.k==U||ADMINS.includes(u.k)?'':`<button class="btn" data-lock="${esc(u.k)}">${SYS.locked.includes(u.k)?'Unlock':'Lock'}</button><button class="btn danger" data-del="${esc(u.k)}">Delete</button>`}</div></div>`).join('')}</div></section>
  <section class="sec glass"><h2>Sign-ups</h2><p class="sub">Who can make a new account on this computer.</p><div class="seg" id="suSeg">${[['open','Anyone'],['invite','Invite code only'],['closed','Nobody']].map(([v,l])=>`<button data-v="${v}" class="${SYS.signups==v?'on':''}">${l}</button>`).join('')}</div>
   ${SYS.signups=='invite'?`<div style="margin-top:16px"><div class="actions"><button class="btn pri" id="mkInv">Make an invite code</button></div><div class="list" style="margin-top:10px">${SYS.invites.map(i=>`<div class="row" style="grid-template-columns:minmax(0,1fr) auto;cursor:default"><span class="t" style="font-family:ui-monospace,Consolas,monospace">${esc(i.code.replace(/(.{4})(?=.)/g,'$1-'))}</span><div class="actions"><button class="btn" data-cpinv="${esc(i.code)}">Copy</button><button class="btn" data-rminv="${esc(i.code)}">Remove</button></div></div>`).join('')||'<p class="note">No codes yet. Each code works once.</p>'}</div></div>`:''}</section>
  <section class="sec glass"><h2>New account defaults</h2><p class="sub">${SYS.defaults?'New accounts start with your saved look.':'New accounts start with the standard look.'}</p><div class="actions"><button class="btn pri" id="defSet">Use my current look</button>${SYS.defaults?'<button class="btn" id="defClr">Back to standard</button>':''}</div><label class="toggle" style="margin-top:10px"><input type="checkbox" id="defSamp" ${SYS.samples!==false?'checked':''}>Give new accounts the starter songs</label></section>
