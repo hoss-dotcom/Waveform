@@ -30,6 +30,7 @@ html,body{margin:0;height:100%;background:var(--bg);color:var(--txt);font:14px/1
 button,input,select{font:inherit;color:inherit}
 #map{position:fixed;inset:0;background:#0b0f1a}
 .leaflet-container{background:#0b0f1a;font:inherit}
+.osmdark{filter:invert(1) hue-rotate(180deg) brightness(.85) contrast(.9) saturate(.6)}
 .leaflet-control-attribution{background:rgba(0,0,0,.45)!important;color:#aab!important;font-size:10px}
 .leaflet-control-attribution a{color:#cde!important}
 .glass{background:var(--panel);backdrop-filter:blur(16px) saturate(1.4);-webkit-backdrop-filter:blur(16px) saturate(1.4);border:1px solid var(--line);border-radius:16px;box-shadow:0 10px 30px rgba(0,0,0,.35)}
@@ -188,6 +189,7 @@ input[type=range]{accent-color:var(--acc)}
   <div class="grid" id="baseBtns">
     <button class="btn" data-base="dark">Dark</button>
     <button class="btn" data-base="light">Light</button>
+    <button class="btn" data-base="streets">Streets</button>
     <button class="btn" data-base="sat">Satellite</button>
   </div>
   <p class="small" style="margin-top:14px">Radar: NWS NEXRAD via Iowa Environmental Mesonet. Warnings: National Weather Service. US only. Not for life-safety decisions — always follow official warnings.</p>
@@ -285,16 +287,18 @@ map.createPane('labels').style.zIndex = 380; map.getPane('labels').style.pointer
 map.createPane('alerts').style.zIndex = 420;
 map.createPane('lsrP').style.zIndex = 640;
 
-const CARTO = '&copy; <a href="https://www.openstreetmap.org/copyright">OSM</a> &copy; <a href="https://carto.com/">CARTO</a>';
+const ESRI = 'https://server.arcgisonline.com/ArcGIS/rest/services/';
+const esri = (name, o = {}) => L.tileLayer(ESRI + name + '/MapServer/tile/{z}/{y}/{x}', { attribution: 'Map &copy; Esri', maxNativeZoom: 16, ...o });
+const OSM = o => L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>', maxNativeZoom: 18, ...o });
+// map backgrounds (none of these need an API key)
 const BASES = {
-  dark: () => [L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_nolabels/{z}/{x}/{y}{r}.png', { attribution: CARTO, subdomains: 'abcd' }),
-               L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_only_labels/{z}/{x}/{y}{r}.png', { pane: 'labels', subdomains: 'abcd' })],
-  light: () => [L.tileLayer('https://{s}.basemaps.cartocdn.com/light_nolabels/{z}/{x}/{y}{r}.png', { attribution: CARTO, subdomains: 'abcd' }),
-                L.tileLayer('https://{s}.basemaps.cartocdn.com/light_only_labels/{z}/{x}/{y}{r}.png', { pane: 'labels', subdomains: 'abcd' })],
-  sat: () => [L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', { attribution: 'Imagery &copy; Esri', maxNativeZoom: 17 }),
-              L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_only_labels/{z}/{x}/{y}{r}.png', { pane: 'labels', subdomains: 'abcd' })]
+  dark: () => [esri('Canvas/World_Dark_Gray_Base'), esri('Canvas/World_Dark_Gray_Reference', { pane: 'labels' })],
+  light: () => [esri('Canvas/World_Light_Gray_Base'), esri('Canvas/World_Light_Gray_Reference', { pane: 'labels' })],
+  streets: () => [OSM({ className: 'osmdark' })],
+  sat: () => [esri('World_Imagery', { maxNativeZoom: 17 }), esri('Reference/World_Boundaries_and_Places', { pane: 'labels' })]
 };
 let baseLayers = [];
+if (!BASES[CFG.base]) CFG.base = 'dark';
 function setBase(b) { CFG.base = b; saveCfg(); baseLayers.forEach(l => map.removeLayer(l)); baseLayers = BASES[b](); baseLayers.forEach(l => l.addTo(map)); $$('#baseBtns .btn').forEach(x => x.classList.toggle('on', x.dataset.base == b)) }
 map.on('moveend', () => { const c = map.getCenter(); CFG.view = { lat: c.lat, lon: c.lng, zoom: map.getZoom() }; saveCfg(); if ($('#sites').classList.contains('open')) renderSiteList(); if (tab == 'view' && $('#alerts').classList.contains('open')) renderAlerts() });
 
