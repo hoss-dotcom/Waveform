@@ -654,7 +654,7 @@ async function songForm(t,o={}){let cov=t.cover;const r=await modal(`<h2 style="
   b.querySelector('#ecov').onclick=async()=>{const id=await pickImage(500);if(id){cov=id;show()}};
   b.querySelector('#ecr').onclick=()=>{cov=null;show()};
   const all=b.querySelector('#eall');if(all)all.onclick=()=>{const a=b.querySelector('#ea').value.trim();if(!a)return b.querySelector('#eer').textContent='Add the author first.';closeModal({all:a})};
-  b.querySelector('#ef').onsubmit=e=>{e.preventDefault();const a=b.querySelector('#ea').value.trim();if(!a)return b.querySelector('#eer').textContent='Please add the author.';
+  b.querySelector('#ef').onsubmit=e=>{e.preventDefault();const a=b.querySelector('#ea').value.trim();if(!a){const ea=b.querySelector('#ea');b.querySelector('#eer').textContent='Please add the author above first.';ea.style.borderColor='#ff6b6b';ea.scrollIntoView({block:'center'});ea.focus();toast('Add the author to save');return}
    t.title=b.querySelector('#et').value.trim()||t.title;t.artist=a;t.album=b.querySelector('#eal').value.trim();t.lyrics=b.querySelector('#ely').value.trim();t.cover=cov;closeModal('ok')}});
  return r}
 async function editSong(t){const r=await songForm(t);if(r){save();if(cur()==t){curArtURL=t.cover?await blobURL(t.cover):null;setSession(t);if(S.settings.bgType=='art')applyLook()}renderAll()}}
