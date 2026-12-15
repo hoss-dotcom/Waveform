@@ -439,16 +439,29 @@ function pickVivid(a,b){const sc=h=>{const p=hex2rgb(h),mx=Math.max(...p),mn=Mat
 
 /* ---------- audio ---------- */
 const A={el:null,ctx:null,an:null,eq:null,url:null,id:null};
+// iPhones/iPads silence the equalizer+visualizer audio path when the screen locks or you switch apps,
+// so there it's off by default and songs keep playing in the background.
+const IOS=/iPad|iPhone|iPod/.test(navigator.userAgent)||(navigator.platform=='MacIntel'&&navigator.maxTouchPoints>1);
+const fxOn=()=>S?.settings?.fx??!IOS;
+let PRE={id:null,url:null}; // the next song, unlocked ahead of time so it can start instantly (even with the phone locked)
 function ensureAudio(){
+ try{if(navigator.audioSession)navigator.audioSession.type='playback'}catch{}
  if(!A.el){A.el=new Audio();A.el.preload='auto';A.el.volume=S.last.vol??.8;
   A.el.addEventListener('timeupdate',onTime);A.el.addEventListener('ended',onEnded);
   A.el.addEventListener('play',()=>{setPlayIcon();loop()});A.el.addEventListener('pause',()=>{setPlayIcon();saveLast()});
   A.el.addEventListener('error',()=>{if(A.el.src)toast("That song couldn't play. The file may be in a format this browser can't read.")})}
- if(!A.ctx){try{A.ctx=new (window.AudioContext||window.webkitAudioContext)();const src=A.ctx.createMediaElementSource(A.el);
+ if(!A.ctx&&fxOn()){try{A.ctx=new (window.AudioContext||window.webkitAudioContext)();const src=A.ctx.createMediaElementSource(A.el);
   const b=A.ctx.createBiquadFilter();b.type='lowshelf';b.frequency.value=200;const m=A.ctx.createBiquadFilter();m.type='peaking';m.frequency.value=1200;m.Q.value=.8;const t=A.ctx.createBiquadFilter();t.type='highshelf';t.frequency.value=4500;
   A.an=A.ctx.createAnalyser();A.an.fftSize=1024;A.an.smoothingTimeConstant=.8;src.connect(b);b.connect(m);m.connect(t);t.connect(A.an);A.an.connect(A.ctx.destination);A.eq=[b,m,t];applyEQ()}catch(e){A.ctx=null}}
  if(A.ctx&&A.ctx.state=='suspended')A.ctx.resume();
 }
+function setFx(on){S.settings.fx=on;save();if(on){if(A.el&&!A.el.paused)ensureAudio();return}
+ if(!A.ctx||!A.el)return;const was={src:A.el.src,t:A.el.currentTime,playing:!A.el.paused,vol:A.el.volume,rate:A.el.playbackRate};
+ A.el.pause();try{A.ctx.close()}catch{}A.ctx=A.an=A.eq=null;A.el.removeAttribute('src');A.el=null;ensureAudioElOnly();
+ if(was.src){A.el.src=was.src;A.el.volume=was.vol;A.el.playbackRate=was.rate;A.el.addEventListener('loadedmetadata',()=>{A.el.currentTime=was.t},{once:true});if(was.playing)A.el.play().catch(()=>{})}setPlayIcon()}
+async function prefetchNext(){if(!S||S.last.repeat=='one'||!P.queue.length)return;let nid=P.queue[P.idx+1];if(nid==null&&S.last.repeat=='all')nid=P.queue[0];if(nid==null||nid==A.id||PRE.id==nid)return;
+ const t=T(nid);if(!t)return;const want=nid;PRE.id=want;let b=null;try{b=t.remote?await remoteBlob(t):await getBlob('a:'+nid)}catch{}
+ if(PRE.id!=want||!b)return;if(PRE.url)URL.revokeObjectURL(PRE.url);PRE={id:want,url:URL.createObjectURL(b)}}
 function applyEQ(){if(!A.eq)return;const s=S.settings;A.eq[0].gain.value=s.bass;A.eq[1].gain.value=s.mid;A.eq[2].gain.value=s.treble}
 const P={queue:[],idx:-1,hist:[]};
 const REMOTE=new Map(); // shared songs from friends, keyed by id
@@ -460,14 +473,17 @@ function countView(){const t=cur();if(!t||viewCounted==t.id)return;const rid=t.r
  sb().then(c=>c.rpc('count_play',{song:rid})).then(()=>{t.plays=(t.plays||0)+1;const r=REMOTE.get('r:'+rid);if(r&&r!=t)r.plays=t.plays}).catch(()=>{})}
 async function load(id,autoplay,pos=0){viewCounted=null;
  const t=T(id);if(!t)return;ensureAudioEl();
- if(A.url)URL.revokeObjectURL(A.url);
- let b;if(t.remote){toast('Loading shared song…');b=await remoteBlob(t).catch(()=>null);if(!b){toast("Couldn't load that shared song.");return}}else b=await getBlob('a:'+id);if(!b){toast('That song file is missing.');return}
- A.url=URL.createObjectURL(b);A.el.src=A.url;A.id=id;A.el.playbackRate=S.settings.speed||1;
+ let url;
+ if(PRE.id==id&&PRE.url){url=PRE.url;PRE={id:null,url:null}}
+ else{let b;if(t.remote){toast('Loading shared song…');b=await remoteBlob(t).catch(()=>null);if(!b){toast("Couldn't load that shared song.");return}}else b=await getBlob('a:'+id);if(!b){toast('That song file is missing.');return}url=URL.createObjectURL(b)}
+ const old=A.url;A.url=url;A.el.src=url;A.id=id;A.el.playbackRate=S.settings.speed||1;if(old&&old!=url)URL.revokeObjectURL(old);
  if(pos)A.el.addEventListener('loadedmetadata',()=>{A.el.currentTime=pos},{once:true});
+ let started=null;if(autoplay){ensureAudio();started=A.el.play()} // start right away: with the phone locked there's no time to wait
+ if('mediaSession' in navigator)try{navigator.mediaSession.metadata=new MediaMetadata({title:t.title,artist:t.artist||'',album:t.album||''})}catch{}
  curArtURL=t.cover?await blobURL(t.cover):null;
  renderCur();drawWave();setSession(t);
- if(S.settings.bgType=='art')applyLook();
- if(autoplay){ensureAudio();try{await A.el.play();t.plays=(t.plays||0)+1;S.recent=[id,...S.recent.filter(x=>x!=id)].slice(0,20);save()}catch{}}
+ if(S.settings.bgType=='art'&&document.visibilityState=='visible')applyLook();
+ if(started){try{await started;t.plays=(t.plays||0)+1;S.recent=[id,...S.recent.filter(x=>x!=id)].slice(0,20);save()}catch{}}
  markRows();if(view.name=='np'||view.name=='lyrics')render();
 }
 function ensureAudioEl(){if(!A.el){const c=A.ctx;ensureAudioElOnly()}}
@@ -480,12 +496,12 @@ function prev(){if(A.el&&A.el.currentTime>3){A.el.currentTime=0;return}if(P.idx>
 let sleepAfter=false,sleepT=null;
 function onEnded(){if(sleepAfter){sleepAfter=false;toast('Sleep timer: goodnight 🌙');return}if(S.last.repeat=='one'){A.el.currentTime=0;A.el.play();return}next(true)}
 let lastSave=0;
-function onTime(){const d=A.el.duration||cur()?.dur||0;if(!A.el.paused&&(A.el.currentTime>30||(d&&A.el.currentTime>d*.5)))countView();$('#tNow').textContent=fmt(A.el.currentTime);$('#tEnd').textContent=fmt(d);drawWave();if(Date.now()-lastSave>5000){lastSave=Date.now();saveLast()}if('mediaSession' in navigator&&d&&isFinite(d))try{navigator.mediaSession.setPositionState({duration:d,position:Math.min(A.el.currentTime,d),playbackRate:A.el.playbackRate})}catch{}}
+function onTime(){const d=A.el.duration||cur()?.dur||0;if(A.el.currentTime>4&&PRE.id==null)prefetchNext();if(!A.el.paused&&(A.el.currentTime>30||(d&&A.el.currentTime>d*.5)))countView();$('#tNow').textContent=fmt(A.el.currentTime);$('#tEnd').textContent=fmt(d);drawWave();if(Date.now()-lastSave>5000){lastSave=Date.now();saveLast()}if('mediaSession' in navigator&&d&&isFinite(d))try{navigator.mediaSession.setPositionState({duration:d,position:Math.min(A.el.currentTime,d),playbackRate:A.el.playbackRate})}catch{}}
 function saveLast(){if(!S)return;Object.assign(S.last,{queue:P.queue,idx:P.idx,pos:A.el?A.el.currentTime:0,vol:A.el?A.el.volume:S.last.vol});save(true)}
-function setPlayIcon(){const p=A.el&&!A.el.paused;$('#bPlay').innerHTML=ic(p?'pause':'play');$('#bPlay').setAttribute('aria-label',p?'Pause':'Play');const bp=$('#npPlay');if(bp)bp.innerHTML=ic(p?'pause':'play');if('mediaSession' in navigator)navigator.mediaSession.playbackState=p?'playing':'paused'}
+function setPlayIcon(){const p=A.el&&!A.el.paused;try{if('mediaSession' in navigator)navigator.mediaSession.playbackState=p?'playing':'paused'}catch{}$('#bPlay').innerHTML=ic(p?'pause':'play');$('#bPlay').setAttribute('aria-label',p?'Pause':'Play');const bp=$('#npPlay');if(bp)bp.innerHTML=ic(p?'pause':'play');if('mediaSession' in navigator)navigator.mediaSession.playbackState=p?'playing':'paused'}
 async function setSession(t){if(!('mediaSession' in navigator))return;let art=curArtURL;if(!art){const c=document.createElement('canvas');c.width=c.height=256;const x=c.getContext('2d'),h=hashHue(t.title),g=x.createLinearGradient(0,0,256,256);g.addColorStop(0,`hsl(${h},75%,60%)`);g.addColorStop(1,`hsl(${(h+70)%360},70%,38%)`);x.fillStyle=g;x.fillRect(0,0,256,256);x.fillStyle='rgba(255,255,255,.9)';x.font='bold 110px sans-serif';x.textAlign='center';x.textBaseline='middle';x.fillText((t.title[0]||'♪').toUpperCase(),128,136);art=c.toDataURL('image/png')}
  navigator.mediaSession.metadata=new MediaMetadata({title:t.title,artist:t.artist||'',album:t.album||'',artwork:[{src:art,sizes:'256x256',type:'image/png'}]});
- const h={play:toggle,pause:toggle,previoustrack:prev,nexttrack:()=>next(),seekto:d=>{A.el.currentTime=d.seekTime}};for(const k in h)try{navigator.mediaSession.setActionHandler(k,h[k])}catch{}}
+ const h={play:()=>{if(A.el?.paused)toggle()},pause:()=>{if(A.el&&!A.el.paused)toggle()},previoustrack:prev,nexttrack:()=>next(),seekto:d=>{A.el.currentTime=d.seekTime},seekbackward:d=>{A.el.currentTime=Math.max(0,A.el.currentTime-(d.seekOffset||10))},seekforward:d=>{A.el.currentTime+=d.seekOffset||10}};for(const k in h)try{navigator.mediaSession.setActionHandler(k,h[k])}catch{}}
 
 /* ---------- waveform seek bar + visualizers ---------- */
 function drawWave(){const c=$('#wave');if(!c||!S)return;const w=c.clientWidth,h=c.clientHeight;if(!w)return;const dpr=devicePixelRatio||1;if(c.width!=w*dpr){c.width=w*dpr;c.height=h*dpr}const x=c.getContext('2d');x.setTransform(dpr,0,0,dpr,0,0);x.clearRect(0,0,w,h);
@@ -622,10 +638,12 @@ function render(){const m=$('#main'),s=S;m.classList.toggle('lyr',view.name=='ly
   m.innerHTML=t?`<div class="np"><div>${artHTML(t.title,t.cover).replace('class="art"','class="art bigart"')}<canvas id="viz" aria-hidden="true"></canvas></div><div class="info"><span class="sub">Now playing</span><h1>${esc(t.title)}</h1><span class="sub" style="font-size:18px">${esc(t.artist)}${t.album?' · '+esc(t.album):''}</span>
    <div class="actions" style="margin-top:14px"><button class="bigplay" id="npPlay" aria-label="Play or pause">${ic(A.el&&!A.el.paused?'pause':'play')}</button><button class="ib${t.liked?' on':''}" data-like="${t.id}" aria-label="Like">${ic(t.liked?'heart':'heartO')}</button><button class="ib" data-more="${t.id}" aria-label="More">${ic('more')}</button></div>
    <div class="tools"><label class="f">Visualizer<select id="npVis"><option value="bars">Bars</option><option value="wave">Wave</option><option value="circle">Circle</option><option value="off">Off</option></select></label><label class="f">Speed<select id="npSpeed">${[.5,.75,1,1.25,1.5,2].map(x=>`<option value="${x}">${x}×</option>`).join('')}</select></label><label class="f">Sleep timer<select id="npSleep"><option value="">Off</option><option value="15">15 minutes</option><option value="30">30 minutes</option><option value="60">1 hour</option><option value="end">End of this song</option></select></label></div>
-   <div class="tools"><label class="f">Bass <span class="v" id="vb">${s.settings.bass} dB</span><input type="range" min="-12" max="12" value="${s.settings.bass}" data-eq="bass"></label><label class="f">Mids <span class="v" id="vm">${s.settings.mid} dB</span><input type="range" min="-12" max="12" value="${s.settings.mid}" data-eq="mid"></label><label class="f">Treble <span class="v" id="vt">${s.settings.treble} dB</span><input type="range" min="-12" max="12" value="${s.settings.treble}" data-eq="treble"></label></div>
+   <div class="tools"><label class="f">Equalizer &amp; visualizer<select id="npFx"><option value="on">On</option><option value="off">Off — keeps playing with the screen locked</option></select></label></div>
+   ${!fxOn()&&IOS?'<p class="sub" style="margin:4px 0 0">Equalizer and visualizer are off so music keeps playing when your iPhone is locked or in another app. Turning them on stops that (an iPhone limit).</p>':''}
+   <div class="tools"${fxOn()?'':' style="opacity:.45;pointer-events:none"'}><label class="f">Bass <span class="v" id="vb">${s.settings.bass} dB</span><input type="range" min="-12" max="12" value="${s.settings.bass}" data-eq="bass"></label><label class="f">Mids <span class="v" id="vm">${s.settings.mid} dB</span><input type="range" min="-12" max="12" value="${s.settings.mid}" data-eq="mid"></label><label class="f">Treble <span class="v" id="vt">${s.settings.treble} dB</span><input type="range" min="-12" max="12" value="${s.settings.treble}" data-eq="treble"></label></div>
    ${t.lyrics?`<h2>Lyrics</h2><button class="card" data-go="lyrics" style="width:100%;background:var(--lbg);border:0;color:#fff;padding:20px"><b style="font-size:22px;white-space:normal;line-height:1.3">${esc(parseLyrics(t.lyrics).lines.filter(l=>l.text).slice(0,3).map(l=>l.text).join(' / '))}</b><small style="color:rgba(255,255,255,.8)">Show full lyrics ${parseLyrics(t.lyrics).synced?'· synced':''}</small></button>`:''}
    <h2>Up next</h2>${up.length?songRows(up):'<p class="sub">Nothing queued. Waveform will stop after this song unless repeat is on.</p>'}</div></div>`:`<div class="empty"><h3>Nothing playing</h3><p class="sub">Pick a song from your library.</p><button class="btn pri" data-go="songs">Go to songs</button></div>`;
-  if(t){$('#npPlay').onclick=toggle;$('#npVis').value=s.settings.vis;$('#npVis').onchange=e=>{setS('vis',e.target.value)};$('#npSpeed').value=String(s.settings.speed||1);$('#npSpeed').onchange=e=>setS('speed',+e.target.value);$('#npSleep').value=sleepAfter?'end':(sleepT?'':'');$('#npSleep').onchange=e=>setSleep(e.target.value);
+  if(t){$('#npPlay').onclick=toggle;$('#npFx').value=fxOn()?'on':'off';$('#npFx').onchange=e=>{setFx(e.target.value=='on');render()};$('#npVis').value=s.settings.vis;$('#npVis').onchange=e=>{setS('vis',e.target.value)};$('#npSpeed').value=String(s.settings.speed||1);$('#npSpeed').onchange=e=>setS('speed',+e.target.value);$('#npSleep').value=sleepAfter?'end':(sleepT?'':'');$('#npSleep').onchange=e=>setSleep(e.target.value);
    $$('[data-eq]').forEach(r=>r.oninput=()=>{setS(r.dataset.eq,+r.value);$('#v'+r.dataset.eq[0]).textContent=r.value+' dB'});
    upCtx=P.queue.slice(P.idx+1).slice(0,30);drawViz(!A.el||A.el.paused);loop()}}
  else if(v=='look')renderLook(m);
@@ -732,7 +750,7 @@ let desktop=null;
 async function renderAccount(m){const rec=await dbGet('users',U);const est=navigator.storage?.estimate?await navigator.storage.estimate().catch(()=>null):null;
  m.innerHTML=`<div class="phead"><div id="avBox">${artHTML(S.name,S.avatar).replace('class="art"','class="art" style="border-radius:50%"')}</div><div class="meta"><span class="sub">Your account</span><h1>${esc(S.name)}</h1><div class="actions"><button class="btn pri" id="avUp">${S.avatar?'Change profile picture':'Add a profile picture'}</button>${S.avatar?'<button class="btn" id="avRm">Remove</button>':''}</div></div></div><p class="sub" style="margin:0 0 22px">Account made ${new Date(rec.created).toLocaleDateString()} · ${S.tracks.length} songs · ${S.playlists.length} playlists${est?` · about ${Math.round(est.usage/1e6)} MB used on this computer`:''}</p>
  <section class="sec glass" id="deskSec" hidden><h2>Desktop app</h2><p class="sub">Install Waveform so it opens in its own window, like any other app.</p><button class="btn pri" id="deskBtn">Install Waveform</button></section>
- <p class="sub" style="margin:0 0 -6px">Waveform version 30</p>
+ <p class="sub" style="margin:0 0 -6px">Waveform version 31</p>
  <section class="sec glass"><h2>Sync across devices</h2><p class="sub" id="syncSt">${cloudOn&&!S.cloudErr?`Synced ✓ Sign in as <b>${esc(S.name)}</b> with your password on any device (phone, other computer) to get everything.`:esc(S.cloudErr||(window.claude?"Sync isn't available in the Claude app version. Use the Waveform website.":"Not synced yet, so your phone can’t see this account. Tap Turn on sync."))}</p>${cloudOn?'<div class="actions"><button class="btn pri" id="dlAll">Download all songs to this device</button><button class="btn" id="syncNow">Sync now</button></div>':window.claude?'':'<div class="actions"><button class="btn pri" id="syncOn">Turn on sync</button></div>'}</section>
  <section class="sec glass"><h2>Export everything</h2><p class="sub">One file with your whole account: songs, covers, lyrics, playlists, likes and look. It stays locked with your password. Use it to move Waveform to another computer or app, or as a full backup. Import it from the sign-in screen.</p><button class="btn pri" id="exAll">Export everything</button></section>
  <section class="sec glass"><h2>Backup</h2><p class="sub">Saves your playlists, likes, song info and look to a file. Song audio isn't included, since it's too big. Restoring matches playlists to songs already in this account.</p><div class="actions"><button class="btn pri" id="bkSave">Save backup file</button><button class="btn" id="bkCopy">Copy backup text</button><button class="btn" id="bkLoad">Restore from file</button></div></section>
